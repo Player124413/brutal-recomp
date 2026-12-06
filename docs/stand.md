@@ -1,0 +1,351 @@
+# Stand (2026-12-06)
+
+## Leistung, 2026-12-06 abends (am PC gemessen, auf der Konsole noch nicht)
+
+Befunde aus dem Konsolen-Log und PC-Läufen:
+
+- Die Zeit je Bild wächst mit den Zeichenaufrufen (ca. 55 µs Spielcode und 24 µs GL je Aufruf auf der Konsole);
+  der früher ungeklärte Anstieg in der Mission (45 → 77 ms) ist die Szene (540 → 1090 Aufrufe je Bild), kein Leck.
+- Das Spiel macht ca. 29.000 GL-Aufrufe je Bild (27 je Zeichenaufruf), es setzt den Zustand jedes Mal neu.
+- Es gibt einen GL-Kontext; Haupt-Thread und `SceneGraph::_RenderThreadMainLoop` reichen ihn sich mit
+  `SDL_GL_MakeCurrent` weiter, in der Mission zeichnet und präsentiert nur der Render-Thread (`GLWHO=1` zeigt das).
+- Puffer bildet das Spiel 70–80-mal je Bild ab, immer mit „verwerfen“; zurückgelesen wird nie. Ca. 716 KB je Bild
+  werden zurückgeschrieben.
+
+Eingebaut und geprüft:
+
+- **Übersetzer:** x87-Register mit festen Nummern (`X87_AT`, Rotation wo `top` unbekannt), Sprungtabellen werden
+  gelesen, Spielspeicher über den Typ `GuestMem` und `-fstrict-aliasing` für den erzeugten Code. PC-Benchmark
+  9,4 → **7,4 ms** CPU je Bild; 48 Rotationen je Bild im Render-Thread (`x87:`-Zeile bei `STATS`).
+  Differentialtest x87: 1824 identisch, 0 abweichend; `double` 75 abweichend wie vorher.
+- **GL-Filter** (`gl/cache.c`): ca. 11.400 von 29.000 Aufrufen je Bild entfallen. `GLCACHE=check` prüft jede
+  ausgelassene Stelle gegen den Treiber (0 Abweichungen bis in die Mission), `GLCACHE=0` schaltet ab.
+- **Zeitmessung je GL-Aufruf nur mit `GLTIME=1`** (vorher immer, zwei Uhrzugriffe je Aufruf). Die Zeile
+  `frame … GL calls …` gibt es nur noch damit; ohne steht dort nur die Bildzeit.
+- `NOFLUSH=1`: `glFlush` tut nichts. **Auf der Konsole schädlich** (13–17 statt 28–29 FPS, alle Threads im Leerlauf): nicht benutzen.
+- **`GLTHREAD=1`** (`gl/thread.c`, Standard aus): ein eigener Thread behält den GL-Kontext und führt die Aufrufe
+  aus; die Threads des Spiels reihen sie ein (ca. 18.500 je Bild) und warten nur bei Aufrufen mit Rückgabe
+  (ca. 41 je Bild). Puffer-Maps mit „verwerfen“ brauchen den Treiber dabei nicht: das Spiel bekommt die Kopie,
+  beim Unmap wird der Inhalt eingereiht. Am PC ohne Fenster und im Fenster (Xvfb, der Pfad der Switch) bis in
+  die Mission: Bild korrekt, keine GL-Fehler. Verträgt sich nicht mit `GLCACHE=check`. Auf der Switch läuft
+  der GL-Thread auf Kern 1. Der Gewinn ist am PC nicht messbar (llvmpipe), er muss sich auf der Konsole zeigen:
+  dort wären es bis zu 13–28 ms GL-Zeit je Bild, die vom Render-Thread wegfallen.
+- **Konsole, 2026-12-06 abends (erste Mission, 650–980 Zeichenaufrufe je Bild):** vorher 12–22 FPS (45–85 ms),
+  neue `.nro` ohne Schalter 18–26 FPS (38–56 ms, ca. 63 statt 77 µs je Zeichenaufruf), mit `GLTHREAD=1`
+  26–30 FPS (34–39 ms), laut Nutzer „bis auf einige Ruckler fast durchgehend 30 FPS“. Auf der Switch ist
+  `GLTHREAD` seitdem Standard (`GLTHREAD=0` schaltet ab). Danach eingebaut, auf der Konsole noch ungetestet:
+  `glCheckFramebufferStatus` (40-mal je Bild) wartet nicht mehr auf den GL-Thread – Wartestellen 41 → 2 je Bild.
+- Ton auf der Konsole: braucht `lib/libfmodex-4.42.16.so` und `lib/libfmodevent-4.42.16.so` neben `Win/` auf
+  der SD-Karte (fehlten beim Test: stumm). Noch nie gelaufen. Videos haben nie Ton (`BinkSetSoundSystem`).
+- Konsole mit GL-Thread, ohne Ton: 28–29 FPS unabhängig von der Zahl der Zeichenaufrufe, also die 30er-Stufe der
+  Bildsynchronisation; `cpu:` zeigt GL-Thread 51–62 %, Render-Thread 38–51 %, Haupt-Thread 32–39 % eines Kerns.
+  `RES=640x360` ändert nichts (die Grafikeinheit bremst nicht).
+- **Ton läuft auf der Konsole** (2026-12-06 spät): 25–30 FPS in der Mission mit Ton, FMOD-Mischer 10–22 % eines
+  Kerns. Die frühere Stille lag an einem unvollständig kopierten `Win`-Ordner (185 Dateien, 4,1 GB; per Hekate
+  als USB-Laufwerk kopieren, MTP brach ab). Offen: Spitzenpegel in der Mission am Anschlag (Übersteuerung?),
+  Aussetzer bei neuen Effekten (vermutlich Shader-Übersetzung), über 900 Zeichenaufrufe je Bild nur 25 FPS.
+- Beim Beenden stellt das Programm die Takte zurück (vorher blieben CPU/GPU/Speicher angehoben; der Nutzer hatte
+  nach Spielläufen zweimal USB-Probleme, ein Zusammenhang ist nicht belegt).
+- `GLWHO=1` meldet, welche Threads GL aufrufen, den Kontext wechseln und präsentieren.
+- Mutex-Objekte des Spiels werden ohne die globale Tabellensperre gefunden (am PC kein messbarer Gewinn).
+- Die `.nro` baut (60 MB statt 71 MB). **Auf der Konsole ist nichts davon gelaufen.**
+
+Für den nächsten Konsolentest: einmal ohne alles (Bildzeit vergleichen mit vorher 45–85 ms in der Mission),
+dann mit `GLTHREAD=1` (siehe unten), dann `NOFLUSH=1`.
+
+## Offene Liste
+
+1. Konsolentest der Punkte oben; danach `CORES` und GL-Thread-Kern festlegen.
+2. Übersetzer weiter: Aufrufe über die Thread-Synchronisation (`__syscall`/`sem_post` ca. 8 % am PC, jede
+   Mutex-Operation nimmt zusätzlich `table_lock`), `guest_indirect` (2 %), `-O2` neu messen.
+3. Eine schwere Szene (offene Welt, Schlacht) am PC messen: Zeichenaufrufe je Bild.
+4. Ton auf der Konsole (FMOD läuft am PC).
+5. Deutsch einstellbar machen: Texte (`Loc_deDE`) und Sprachausgabe (`Win/Audio/BrutalLegend_German`) sind im
+   Installer; die Abfrage der Systemsprache beantwortet die Laufzeit bisher nicht. Ungetestet.
+6. Fehlende Importe (Rumble, einige `std::string`, `popen`), 26 nicht übersetzte MMX-Funktionen (Bink).
+7. **Multiplayer (Wunsch des Nutzers, 2026-12-06):** den Online-Multiplayer durch einen eigenen ersetzen und
+   einen Server dafür bauen. Der Multiplayer-Code ist im Programm enthalten (Lobby `NetINetLobby`, `NetSession`,
+   Skirmish), hängt aber an Steamworks (`SteamMatchmaking`, `SteamNetworking`); bei uns ist Steam eine Attrappe
+   und das Netzwerk schlägt fehl. Lokales Skirmish gegen die KI ist ungetestet.
+
+## Switch: erster Lauf auf der Konsole, Messungen (Handheld)
+
+Das Spiel läuft bis in die Mission und ist steuerbar (Intro, Menü, Laden, Kampf); kein
+Ton (Attrappe). Takt wird angehoben (CPU 1785, GPU 768, Speicher 1600 MHz, vom System
+angenommen). Gemessen (`log.txt` auf der Karte, `STATS` ist an): Menü 26–40 FPS,
+**Mission 12–22 FPS**, 500–900 Zeichenaufrufe je Bild; je Bild ca. 55 ms: GL-Aufrufe
+(Mesa/nouveau) 16–19 ms, Bildwechsel 0,2 ms (V-Sync bremst nicht), „Spiel“ 37–39 ms.
+Heap steigt von 130 MB auf ca. 300 MB, genug Speicher. Die Zeit je Bild steigt in der
+Mission mit der Zeit (45 → 77 ms), Ursache unbekannt (mehr Last oder Treiber/Objekte).
+In der Mission wartet der Render-Thread laut Wartemessung kaum (nur im Menü ein
+`nanosleep` des Spiels von 3–5 ms, ein Bildbegrenzer).
+
+Eingebaut: FPS-Anzeige oben links (`FPS=0` blendet aus), `STATS` auch im Fenstermodus
+(`frame_stats`), Aufteilung GL/Bildwechsel/Rest, Wartemessung des Render-Threads mit
+aufrufender Spielfunktion (`wait:`-Zeilen), Log wird mit `fsync` geschrieben,
+Tasten nach Position (`SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0`, A/B und X/Y waren
+vertauscht; vom Nutzer noch nicht bestätigt), Profiler auf der Konsole (`PROFILE=s`
+in `env.txt`, `profile.bin`; Auswertung `lift/run/profile.py ... <log.txt>`).
+
+**Vorsicht Profiler:** Er hält den Thread an und liest den Befehlszähler; auf der Switch
+bleibt ein laufender Thread bevorzugt an Systemaufrufen stehen, das Profil zeigte
+deshalb 58 % `svcSleepThread` und ist verzerrt. Nicht als Rechenzeit lesen.
+
+Thread-Verteilung: `CORES=0` (Standard, wie am Anfang: erster Arbeits-Thread teilt
+Kern 0 mit dem Render-Thread), `1` (Render-Thread allein auf Kern 0, Arbeiter auf 1
+und 2), `2` (keine festen Kerne). Ein einzelner Lauf mit `1` war nicht eindeutig
+besser oder schlechter (Szenen waren verschieden). **Offen: Vergleich an derselben
+Stelle** (Mission, 60 s stehen, je Einstellung ein Lauf, `frame … ms` vergleichen).
+
+Nächste Schritte (nach Messung): Kernverteilung entscheiden; GL-Last senken (viele
+kleine Zeichenaufrufe, Treiberkosten ca. 20 µs je Aufruf); Anstieg der Zeit je Bild
+untersuchen; ARM-Kosten der Laufzeit-Basis `g_base` und `-O2` messen; Übersetzer
+verbessern; danach Ton (FMOD). Hinweis: Rechenzeitmessung auf der Switch gibt es nicht
+(`CLOCK_PROCESS_CPUTIME_ID` fehlt, „0.0 ms CPU“ im Log).
+
+## Switch-Port (`lift/run/switch/`, Anleitung in der README dort)
+
+`build/nx/brutal.nro` (ca. 74 MB) übersetzt und linkt mit devkitPro; **auf der Konsole
+noch nie gelaufen.** Aufbau: Plattformschicht (`posix.c` bzw. `switch/platform.c`):
+4-GB-Fenster per `virtmemFindAslr`, Seiten aus dem Heap mit `svcMapProcessCodeMemory`
+eingeblendet; Fenster, OpenGL (Mesa/nouveau, Compatibility-Profil), Controller über
+SDL2 (`linux/window.c`); Log, Ausnahmen mit Aufrufstapel; Threads auf 3 Kerne verteilt.
+Speicherbedarf des Spiels bis in die Mission: Heap ca. 380 MB (höchster Messwert),
+`mmap` ca. 5 MB. Verschobener Spielspeicher auf x86-64 ohne messbare Kosten (feste
+Basis `GUEST_BASE`); die Switch nutzt eine zur Laufzeit gesetzte Basis (Kosten nicht
+gemessen; unter qemu testbar mit `WINDOW_AT=0x2000000000`).
+
+Offene Risiken beim ersten Start: Speicher-Einblendung, Mesa-Version und Profil,
+Shader, Threadverhalten, Speicherordnung auf ARM, Belegung der Joy-Cons.
+
+## Leistung: erste Messungen (x86-64, Grafikattrappe, Mission)
+
+`lift/run/linux/bench.sh [linux|linux-o2]` (festes Tastenskript, Profiler ab Sekunde
+220; eigener Stichprobenprofiler `PROFILE=s`, da `perf` gesperrt ist). Ca. 930
+Zeichenaufrufe je Bild: `-O1` 11,2–11,6 ms Prozessorzeit je Bild, `-O2` 11,0–11,7 ms
+(kein messbarer Gewinn; auf ARM ungeprüft). Indirekte Aufrufe per Hashtabelle: Anteil
+von ca. 3 % auf ca. 2 %. Teuer sind Verdeckungs- und Schnittests
+(`OccluderFrustum::TestOcclusion`, `DFMath::TestIntersection`), Partikel,
+`MeshSubset::ProcessBlend`, Half-Float-Umrechnung. In diesen Messungen sind noch ca.
+5 % Aufwand des simulierten Gamepads enthalten (inzwischen behoben). Größere
+Gewinne brauchen Arbeit am Übersetzer oder ersetzte Funktionen.
+
+## Linux-Build zum Debuggen (x86-64, `lift/run/linux/`)
+
+Dieselbe Laufzeit nativ, mit `-g1`, rechnet wie die Switch-Variante mit `double`.
+Bau (ca. 10 min): `tools/dev make -s -f lift/run/Makefile ARCH=linux -j4` (vorher
+`emit --all`, siehe unten). Start:
+
+    lift/run/linux/run.sh              # Fenster, auf dem Host (braucht Desktop-Sitzung)
+    lift/run/linux/run.sh test 300     # ohne Bildschirm im Container, Log build/linux/log.txt
+    lift/run/linux/run.sh gdb          # unter gdb; Befehle gbt, gfind, gbreak (Funktionsnamen)
+
+Geprüft: Läufe bis in die Mission mit Kampfszene, ohne GL-Fehler; Fenstermodus auf
+virtuellem X-Server mit echten Tastendrücken (Titel, „Continue“, Ladebildschirm; der
+Spielstand eines früheren Laufs wird geladen); Start des Programms direkt auf dem Host
+ohne Fenster; gdb-Haltepunkt mit Aufrufstapel. **Nicht geprüft:** Fenster auf einem
+echten Desktop, Gamepad, Grafikkarte.
+
+Tempo mit `llvmpipe` (Software): Mission ohne Zeichnen 30 Bilder/s (Begrenzung des
+Spiels), erstes 3D-Bild ca. 20 s, weitere ca. 0,3 s. Die Intel-GPU ist nicht nutzbar,
+solange der Benutzer nicht in der Gruppe `render` ist
+(`sudo usermod -aG render $USER`, neu anmelden) oder an der Desktop-Sitzung sitzt.
+
+Nächste Schritte laut Auftrag: Switch-Port, dann Leistung.
+
+## Laufzeit unter qemu: die erste Mission läuft
+
+Ohne Zwischensequenzen (`NOMOVIES=1`) erreicht das Spiel die erste Mission und läuft
+dort stabil: ca. 365 Zeichenaufrufe je Bild, ca. 40 Bilder/s unter qemu (ohne echte
+Grafik; sagt nichts über die Switch). Zu sehen ist davon nichts, ob das Bild stimmt
+oder das Spiel an einem Hinweis wartet, ist offen. Bis dorthin (440 s Lauf):
+
+    NOMOVIES=1 STATS=1 PRESS=60:6,80:0,100:6,120:0,140:6,160:0,185:0,205:0,225:0,245:0,265:0,285:0,330:0,380:0 lift/run/run.sh 440
+
+Mit Videos ist der Ablauf bis `INTR3_Gore` geprüft; die Mission wurde mit Videos nur
+bis zu einem inzwischen behobenen Absturz erreicht.
+
+Einschätzung C++-Port statt Rekompilierung (2026-12-05, Schätzung): Spiel und Engine
+ca. 46.500 Funktionen / 11,3 MB x86-Code, dazu Scaleform 1,6 MB und Havok 1,5 MB;
+von Hand grob 5 bis 15 Personenjahre. Empfehlung: rekompilieren und nur langsame oder
+fehlerhafte Funktionen von Hand ersetzen.
+
+## Echte Grafik (`GL=1`)
+
+`lift/run/gl/` bindet die OpenGL-Aufrufe des Spiels an ARM64-Mesa (`llvmpipe`) über
+EGL ohne Bildschirm: Hüllen aus den GL-Headern erzeugt (`gen_gl.py`, 2920 Funktionen),
+Kontexte, Zeichenketten, Shader-Quellen, abgebildete Puffer, Sync-Objekte von Hand
+(`real.c`). Desktop-OpenGL 4.5 Kompatibilitätsprofil; Logos, Menüs und Dialoge werden
+sichtbar korrekt gezeichnet, ohne gemeldete GL-Fehler (`GLERR=1`).
+
+    GL=1 SHOT=100 PRESS=... lift/run/run.sh 1500   # Bilder in build/run/root/dump/*.ppm
+
+**Die erste Mission ist in 3D zu sehen** (Tempelszene mit Eddie und den Kuttenträgern,
+Beleuchtung, Kerzen, Lichtstrahlen). Ablauf:
+
+    GL=1 NOMOVIES=1 SHOT=100 PRESS=60:6,80:0,100:6,120:0,140:6,160:0,185:0,205:0,230/25:0 lift/run/run.sh 1500
+
+(`230/25:0`: ab Sekunde 230 alle 25 s.) Offen: einzelne schwarze Punkte links im Bild
+(Fehler oder Absicht, ungeprüft); in 20 Minuten kein Absturz, aber kaum Spielzeit,
+weil jedes gezeichnete Bild ca. 17 s braucht. Die Spielstand-Fehlermeldung kam von
+nicht gesetztem `errno` und ist behoben.
+
+Gezeichnet werden nur drei Bilder vor jeder Aufnahme (`DRAW=1`: alle). In der Mission
+dauerte das erste gezeichnete Bild 439 s (Shader-Übersetzung unter Emulation), weitere
+ca. 12 s; Mesas Shader-Cache liegt in `build/run/mesa-cache`.
+
+## Ablauf bis zur Mission
+
+Das ganze übersetzte Spiel läuft als ARM64-Programm unter qemu (`lift/run/`). Nach
+dem Start durchläuft es Konstruktoren, Konfiguration, Renderer-, Sound-, Video- und
+Netzwerk-Initialisierung spielt die Logos, den
+Realfilm-Prolog und die Menüvideos. Mit dem simulierten Gamepad gelangt es über
+„New Game“ durch die Intros `INTR1`, `INTR2` und `INTR3_Gore` (dazwischen wartet je
+ein Dialog auf A); ohne Absturz. Zeitplan, mit dem das gelingt:
+`PRESS=60:6,80:0,100:6,120:0,140:6,160:0,370:0,385:0,520:0,540:0`. Die dekodierten
+Videobilder (nur Helligkeitsebene, 1280×720) wurden gespeichert und angesehen und
+sehen korrekt aus. Von der 3D-Grafik des Spiels ist noch nichts geprüft.
+
+Start: `lift/run/run.sh [Sekunden]`, Log in `build/run/log.txt`. Umgebung: `TRACE=1`
+(Importe), `FILES=1` (Dateizugriffe), `STATS=1` (Bilder, Zeichenaufrufe), `DUMP=1`
+(alle paar Sekunden eine
+große Textur nach `build/run/root/dump/`, Verzeichnis vorher anlegen), `PRESS=60:6,80:0`
+(Gamepad: Sekunde:SDL-Knopf; 6 Start, 0 A), `TRACE_AT=s` (20.000 Aufrufe ab Sekunde s). Vorher:
+`tools/dev python3 -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen`.
+Nach der Zeitgrenze gibt jeder Thread seine Aufrufkette aus (Beendigung ist dann normal).
+
+Attrappen (nichts ist zu sehen oder zu hören):
+- OpenGL (ohne `GL=1`) und SDL-Video: alles gelingt, nichts wird gezeichnet. Eingabe nur über `PRESS`.
+- FMOD: 110 stumme Funktionen (`gen_fmod.py`).
+- Steam: leere Schnittstellen, nur `GetSteamID` liefert eine feste Kennung.
+- Netzwerk: schlägt fehl.
+- 477 von 514 Importen sind vorhanden; die übrigen brechen beim ersten Aufruf ab.
+
+Eingriffe in den Spielcode (`OVERRIDES` in `lift/lifter.py`):
+- `_CPU_available` meldet keine Erweiterungen (Bink nimmt die Wege ohne MMX).
+- `BinkSetSoundSystem` meldet Fehlschlag: Videos ohne Ton.
+
+Nicht übersetzt: 26 Funktionen, fast alle MMX (Bink), eine mit unbekanntem Aufrufziel.
+Sie brechen beim Aufruf ab.
+
+Daten: aus dem Installer zusätzlich entpackt: `DFCONFIG` (im Repo),
+`Data/UI/FrontEnd/Movies` (227 MB) und `Data/Cutscenes` (2,1 GB), beide nicht im
+Repo. `Win/Audio` fehlt.
+
+Differentialtest nach diesen Änderungen am Übersetzer neu gelaufen: x87 gegen
+Original 1825 Funktionen identisch, 0 abweichend (20.038 Läufe), 527 nie
+durchgelaufen. `double`: 1749 identisch, 76 abweichend; davon ist `08abd990` in zwei
+Einzelläufen identisch (Zufallszeiger). Der ARM64-Vergleich und die `.nro` sind
+nicht neu gelaufen. Die Zahlen im Abschnitt „Testergebnisse“ sind die älteren.
+
+## Fertig und geprüft
+
+- `tools/extract_installer.py`, `tools/dfpf.py`, `tools/elfmap.py` (siehe Stand 2026-12-03).
+- Switch-Toolchain: `tools/switch` (devkitA64 gcc 15.2, libnx).
+- Toolchain im Container (`tools/container/Containerfile`, Aufruf über `tools/dev`):
+  gcc `-m32`, aarch64-gcc, qemu-user, capstone, pyelftools.
+- Lifter, Abdeckung: 99,96 % von 59.141 Funktionen. Importe laufen über `guest_import`.
+- Differentialtest `lift/test/` (x87-Variante): 2320 Wurzeln, 2509 Funktionen.
+
+## Testergebnisse (2026-12-05)
+
+Spalten der TSV-Dateien: Adresse, Urteil, gleich, ungleich, Original abgebrochen,
+max. rel. Fehler, erste Abweichung.
+
+### x87 gegen Original (`out/analysis/difftest-x87.tsv`)
+
+Zwei Läufe, beide ohne Abweichung (1807 bzw. 1805 Funktionen identisch, 513 bzw. 515
+mit Original nie durchgelaufen, ca. 19.700 identische Läufe). Zwischen den Läufen
+schwankt nur noch bei einigen Funktionen, ob das Original durchläuft.
+"Identisch" gilt nur für diese Zufallseingaben und für die getestete Teilmenge
+(keine Importe, kein TLS, keine indirekten Aufrufe).
+
+### `double` gegen Original (`out/analysis/difftest-double.tsv`)
+
+75 Funktionen weichen ab, 1730 identisch (696 von 19.700 Läufen verschieden).
+Erwartbar, weil x87 mit 80 Bit rechnet. Zuletzt genau eingeordnet bei 78 Abweichungen
+(vor den Korrekturen am Testaufbau): 61 nur im x87-Rückgabewert, davon 55 mit höchstens
+ca. 1e-15 relativ, größte 2,75 % (`08abb2c0`); 17 in Speicher/Registern (NaN-Bits,
+`-0.0`, letzte Bits, vereinzelt mehr, z. B. `08aae630`, `094ccae0`).
+Ob davon etwas im Spiel sichtbar wäre, ist offen.
+
+### ARM64 (qemu) gegen x86, beide `double` (`lift/test/hash.mk`)
+
+19.583 Läufe bitgleich, 70 nur in NaN-Bits verschieden (16 Funktionen), 0 sonstige
+Abweichungen. 54 Läufe nur auf einer Seite durchgelaufen: bei früherer Prüfung meist
+Zufallszeiger in den Speicher des x86-Testprozesses, dazu Zeitüberschreitungen unter
+qemu bei `08776ef0`.
+
+## Alles übersetzt (ARM64)
+
+`emit --all`: 58.838 Funktionen, 249 MB C, 590 Dateien. `lift/all.mk` kompiliert alle
+mit `aarch64-linux-gnu-gcc -O1` ohne Fehler: 9,5 min mit `-j3`, 64,8 MB Code.
+Offene Symbole: `g_base`, `guest_*`, atomare Helfer, wenige `libm`-Funktionen.
+Nicht gelinkt zu einem lauffähigen Programm (Importe fehlen). Stand vor der
+`fild`/`fistp`-Korrektur.
+
+## Test-`.nro` für Atmosphère
+
+`build/switch/brutal-difftest.nro` (38 MB, enthält die Spiel-Binärdatei: nur für die
+eigene Konsole, nicht weitergeben). Bauen: siehe Kopf von `lift/switch/Makefile`;
+`tools/switch` nutzt das Image `docker.io/devkitpro/devkita64` ohne Netzwerk.
+Sie führt die auf x86 durchgelaufenen Fälle aus und vergleicht die Prüfsummen.
+Probelauf desselben Programms unter qemu (`-O2`): 19.581 identisch, 71 nur NaN-Bits,
+0 abweichend, 45 abgebrochen wegen Speicherzugriff außerhalb der drei Puffer.
+### Auf der Konsole (2026-12-05, `out/analysis/switch-difftest.txt`)
+
+19.581 identisch, 71 nur NaN-Bits, 0 abweichend, 45 Speicher-Abbrüche. Dieselben
+45 Fälle wie unter qemu. Zeit im übersetzten Code 5,3 s, gesamt 84,3 s.
+Der Bildschirm wurde während des Laufs einmal schwarz; nach Home-Menü und zurück
+zählte der Test weiter. Ursache nicht bestätigt (Vermutung: Abdunkeln). Die neuere
+Version schaltet das Abdunkeln ab, schreibt den Fortschritt mit
+(`sdmc:/brutal-difftest2.txt`) und ist auf der Konsole nicht ausgeführt.
+
+## Behoben am 2026-12-05
+
+- Signalisierendes NaN: `ldf32`/`ldf64` in `cpu.h`.
+- NaN-Vorzeichen: gcc vertauschte Operanden von Addition/Multiplikation (`NANFIRST`,
+  nur mit `-DSTRICT_NAN`, im Test-Makefile gesetzt).
+- 64-Bit-Atomics (`rrAtomic*64`) verloren auf ARM64 Bits: `fild qword; fistp qword`
+  wird jetzt als Ganzzahlkopie übersetzt. Nicht abgedeckt: 64-Bit-Kopien über das
+  FPU-Register mit Befehlen dazwischen (850 `fild qword` im Binary, nicht geprüft).
+- Testaufbau: Zufallszeiger überschrieben die Sicherungskopie des Ausgangszustands.
+  Sie ist jetzt schreibgeschützt. Das erklärt die sporadischen Abweichungen
+  (`08696990`, `0946f550`).
+
+## Bekannte Schwächen
+
+- Zwischen zwei Läufen schwankt bei einigen Funktionen, ob das Original durchläuft
+  (Zufallszeiger in den Testprozess, ASLR).
+- Das Testprogramm muss bei `0x70000000` liegen. Bei `0x40000000` (= 2.0f) trafen als
+  Zeiger gelesene Zufalls-Floats den Testaufbau: bis zu 47 Scheinabweichungen, ein Hänger.
+- Speicherordnung: normale Zugriffe werden ohne Barrieren übersetzt. x86 (TSO) ist
+  strenger als ARM64; mit mehreren Threads auf der Switch ein Risiko.
+- `lock`-Befehle sind jetzt atomar übersetzt, aber vom Differentialtest nicht auf
+  Nebenläufigkeit geprüft.
+- C++-Exceptions: im Spielcode nicht verwendet (siehe `docs/importe.md`).
+
+## Weiter geht es so
+
+1. ARM64-Vergleich (`lift/test/hash.mk`) neu laufen lassen.
+2. Mission mit dem Original vergleichen (Bildfehler), Steuerung im Spiel, Videos mit GL.
+3. Echte Grafik (OpenGL), echte Eingabe; Portierung auf die Switch (Gast-Speicher
+   mit `g_base`).
+4. FMOD, MMX-Funktionen, Speicherordnung auf ARM64 bei mehreren Threads.
+
+Einzelne Funktion testen:
+`tools/dev env ONLY=<hexadresse> VERBOSE=1 build/difftest-x87/difftest game/Buddha.bin.x86 build/one.tsv`
+
+## Ton (FMOD) und Rechenzeit, 2026-12-06 (Nachmittag)
+
+- Ton: die echten `libfmodex`/`libfmodevent` (i386) werden vom Lifter als Module übersetzt (`lifter.py emit --shared`,
+  Basen 0x0a000000 / 0x0a200000), `modules.c` lädt sie, `imports_audio.c` ersetzt libasound (WAV mit `AUDIO=datei`, SDL-Gerät
+  oder stumm im Echtzeittakt). Klangdaten: `game/Win/Audio` (4 GB, aus dem Installer, nicht im Repository).
+  PC und ARM/qemu laufen bis in die Mission und erzeugen plausiblen Ton. **Auf der Switch ungetestet**
+  (SDL-Audio, Rechenzeit des FMOD-Mischers unbekannt). `NOSOUND=1` lädt FMOD nicht. `FMODLOG=1` zeigt FMOD-Fehlercodes.
+  Neu emittieren: siehe Befehle im Kopf von `lift/run/Makefile` und `--shared --base --import-base --prefix` im Lifter.
+- SD-Karte: `sdcard.sh` legt jetzt auch `Win/` und `lib/` dazu (ca. 8 GB).
+- Rechenzeit: `Cpu *restrict c` in allen erzeugten Funktionen und `g_base` als Konstante (`-DLIFTED`) → PC-Benchmark
+  10,65 → 9,4 ms CPU pro Frame (-12 %), Code ca. 14 % kürzer. Das neue nro (12:01) enthält das; auf der Konsole ungemessen.
+- STATS zeigt jetzt je GL-Funktion Zeit und Aufrufzahl; der Konsolen-Profiler schreibt `profile-lr.bin` (Rücksprung der
+  Systemaufrufe, `profile.py … log.txt profile-lr.bin`).

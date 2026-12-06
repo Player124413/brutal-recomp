@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run a command in the devkitPro container, with the repo as working directory.
+# Image: podman pull docker.io/devkitpro/devkita64
+cd "$(dirname "$0")/.." && exec podman run --rm --network=none -v "$PWD:/work" -w /work docker.io/devkitpro/devkita64 "$@"

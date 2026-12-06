@@ -1,0 +1,12 @@
+# nothing of the game belongs in this repository
+/game/
+/gog_*.sh
+/build/
+/generated/
+/out/
+/log/
+__pycache__/
+*.nro
+*.elf
+*.so
+*.x86

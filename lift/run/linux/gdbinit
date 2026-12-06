@@ -1,0 +1,8 @@
+# gdb for the recompiled game: guest functions are called F_<address> in the program.
+#   gbt              backtrace with the game's function names
+#   gfind <regex>    game functions whose (demangled) name matches
+#   gbreak <regex>   break on them
+handle SIGUSR2 nostop noprint pass
+handle SIGPIPE nostop noprint pass
+set print thread-events off
+source ../../../lift/run/linux/gdbnames.py

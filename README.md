@@ -1,0 +1,50 @@
+# brutal-recomp
+
+A static recompilation of **Brütal Legend** (the GOG Linux build, 32 bit x86) for the Nintendo Switch 1 and for
+x86-64 Linux.
+
+The game's program is translated ahead of time, instruction by instruction, into C. That C is compiled for the
+target and linked with a runtime which stands in for everything the game expects from a 32 bit Linux: libc,
+threads, files, SDL, OpenGL and sound.
+
+**This repository contains no part of the game.** You need your own copy (the GOG Linux installer); everything
+derived from it, the generated C and the finished program included, is made on your machine and must not be
+passed on.
+
+Not affiliated with Double Fine Productions, Electronic Arts, GOG or Nintendo.
+
+## State
+
+- Linux (x86-64): runs into the game, used for debugging and measuring.
+- Switch 1 (Atmosphère homebrew, `.nro`): runs into the first mission with sound at 25 to 30 frames a second in
+  handheld mode. Little beyond the first mission has been tried.
+- Videos play without sound. Online multiplayer does not work (it needs Steam).
+
+The notes in `docs/` are in German; `docs/stand.md` is the running log of what works and what is open.
+
+## How it is built
+
+Everything runs in containers (Podman), nothing is installed on the host.
+
+    podman build -t brutal-dev tools/container
+    python3 -I tools/extract_installer.py gog_brutal_legend_2.0.0.3.sh game --all
+    tools/dev python3 -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen
+    tools/dev make -s -f lift/run/Makefile ARCH=linux -j6        # the Linux build
+    tools/switch make -s -f lift/run/switch/Makefile -j6         # build/nx/brutal.nro
+
+`lift/run/switch/README.md` says what goes on the SD card and which switches `env.txt` knows.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `lift/lifter.py`, `lift/translate.py` | the translator, x86 to C (uses capstone) |
+| `lift/runtime/` | the model of the guest CPU which the generated C is written against |
+| `lift/run/` | the runtime: imports, OpenGL wrappers and cache, GL thread, sound, Linux and Switch platform code |
+| `lift/test/` | differential test: translated functions against the original code |
+| `tools/` | installer and pack file readers, the container, analysis |
+
+## License
+
+MIT, see `LICENSE`. It covers the code and notes in this repository only: not the game, and nothing made from
+it.

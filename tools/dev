@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run a command inside the dev container, with the repo as working directory.
+# Build the image first: podman build -t brutal-dev tools/container
+cd "$(dirname "$0")/.." || exit 1
+# the graphics card, if there is one, for rendering without a display
+gpu=
+[ -e /dev/dri/renderD128 ] && gpu="--device /dev/dri/renderD128 --group-add keep-groups"
+exec podman run --rm $gpu $DEVFLAGS -v "$PWD:/work" -w /work brutal-dev "$@"
