@@ -33,7 +33,7 @@ if [ -n "$NOMOVIES" ]; then rm -f "$root/Data/Cutscenes"
 elif [ -d game/Data/Cutscenes ] && { rmdir "$root/Data/Cutscenes" 2>/dev/null; [ ! -e "$root/Data/Cutscenes" ]; }; then ln -s ../../../../game/Data/Cutscenes "$root/Data/Cutscenes"
 fi
 vars="${FILES:+FILES=1} ${TRACE:+TRACE=1} ${TRACE_AT:+TRACE_AT=$TRACE_AT} ${STATS:+STATS=1} ${DUMP:+DUMP=1} ${PRESS:+PRESS=$PRESS}
-      ${SHOT:+SHOT=$SHOT} ${DRAW:+DRAW=1} ${GLERR:+GLERR=1} ${PROFILE:+PROFILE=$PROFILE} ${MEMORY:+MEMORY=1} ${AUDIO:+AUDIO=$AUDIO} ${FMODLOG:+FMODLOG=1} ${NOSOUND:+NOSOUND=1} ${GAMELANG:+GAMELANG=$GAMELANG} ${LISTMISSING:+LISTMISSING=1}"
+      ${SHOT:+SHOT=$SHOT} ${DRAW:+DRAW=1} ${GLERR:+GLERR=1} ${PROFILE:+PROFILE=$PROFILE} ${MEMORY:+MEMORY=1} ${AUDIO:+AUDIO=$AUDIO} ${FMODLOG:+FMODLOG=1} ${NOSOUND:+NOSOUND=1} ${GAMELANG:+GAMELANG=$GAMELANG} ${LISTMISSING:+LISTMISSING=1} ${STEAMSERVER:+STEAMSERVER=$STEAMSERVER} ${PLAYERNAME:+PLAYERNAME=$PLAYERNAME} ${STEAMID:+STEAMID=$STEAMID} ${STEAMLOG:+STEAMLOG=1}"
 # BIN=brutal: the build with the dummy graphics
 bin=${BIN:-brutal-gl}
 case "${1:-play}" in

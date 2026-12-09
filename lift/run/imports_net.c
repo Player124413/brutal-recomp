@@ -23,7 +23,9 @@
 #define MSG_NOSIGNAL 0
 #endif
 
-static void sockets_ready(void) {
+void net_sockets_ready(void);
+static void sockets_ready(void) { net_sockets_ready(); }
+void net_sockets_ready(void) {
 #ifdef __SWITCH__
     static int done;
     if (!done) { done = 1; if (R_FAILED(socketInitializeDefault())) fprintf(stderr, "socketInitializeDefault failed\n"); }

@@ -41,3 +41,8 @@ Der Ton kommt von den echten FMOD-Bibliotheken (`lib/libfmod*.so` im Spielordner
 Ordner `switch/brutal` liegen (`sdcard.sh` sammelt es). `NOSOUND=1` in `env.txt` lädt FMOD nicht (stumm, spart Rechenzeit). `GAMELANG=de` in `env.txt`: Deutsch für ein neues Profil (braucht `Data/UI/FrontEnd/Movies/DE/`; ein bestehendes Profil stellt man im Optionsmenü um).
 `AUDIO=datei.wav` schreibt den Ton in eine Datei statt auf das Gerät (zum Prüfen).
 
+
+**Multiplayer:** `STEAMSERVER=192.168.0.10:27020` in `env.txt` (Adresse des Rechners, auf dem `python3 tools/steamserver.py` läuft;
+Konsole und Rechner im selben Netz) schaltet den Steam-Ersatz ein, `PLAYERNAME=Name` setzt den Namen. Im Menü Multiplayer → Custom
+Match; „Invite Friends“ (Y) lädt alle ein, die gerade mit dem Server verbunden sind. Das Spiel legt Spielstände unter der Steam-Kennung
+ab (`steamid.bin`), eine neue Kennung ist ein neues Profil; `STEAMID=76561197960265729` behält das alte. Siehe `docs/multiplayer.md`.

@@ -96,10 +96,9 @@ nur durch `tools/publish.sh`; Stand dort: der erste Commit vom 2026-12-06, ohne 
 6. Videos haben Ton (2026-12-08, am PC: Platzhalter für `BinkSetSoundSystem` im Lifter entfernt, Bink spielt über
    `BinkFMOD_*` in FMOD; Aufnahme mit `AUDIO=` plausibel, etwas Übersteuerung). Auf der Konsole ungetestet.
 6. Fehlende Importe: erledigt (2026-12-09, `imports_extra.c`, 513 von 514, `_setjmp` löst der Übersetzer; `LISTMISSING=1` listet sie). Offen: 26 nicht übersetzte MMX-Funktionen (Bink).
-7. **Multiplayer (Wunsch des Nutzers, 2026-12-06):** den Online-Multiplayer durch einen eigenen ersetzen und
-   einen Server dafür bauen. Der Multiplayer-Code ist im Programm enthalten (Lobby `NetINetLobby`, `NetSession`,
-   Skirmish), hängt aber an Steamworks (`SteamMatchmaking`, `SteamNetworking`); bei uns ist Steam eine Attrappe
-   und das Netzwerk schlägt fehl. Lokales Skirmish gegen die KI ist ungetestet.
+7. **Multiplayer (Wunsch des Nutzers, 2026-12-06):** Steam-Ersatz mit eigenem Server steht (2026-12-09, siehe
+   `docs/multiplayer.md`): `STEAMSERVER=host:port`, `tools/steamserver.py`. Am PC mit zwei Instanzen: Custom Match,
+   Einladen, Beitritt, Partie startet auf beiden. Auf der Konsole ungetestet; Gleichlauf über längere Zeit offen.
 
 ## Switch: erster Lauf auf der Konsole, Messungen (Handheld)
 
