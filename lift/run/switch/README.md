@@ -23,7 +23,7 @@ Optional `env.txt` im selben Ordner, je Zeile `NAME=wert`: `FILES=1` (Dateizugri
 Stand: übersetzt und linkt; **auf der Konsole noch nie gelaufen.** Kein Ton.
 
 - Die GL-Aufrufe laufen auf einem eigenen Thread (`gl/thread.c`, Kern 1); `GLTHREAD=0` in `env.txt` schaltet das ab. `NOFLUSH=1`: `glFlush` tut nichts (Versuch).
-- `RES=960x540` in `env.txt`: das Spiel rechnet in dieser Auflösung (Standard 1280x720), das Fenster hat diese Größe. Ob die Konsole es auf den ganzen Bildschirm streckt, ist ungetestet.
+- `RES=960x540` in `env.txt`: das Spiel rechnet in dieser Auflösung (Standard 1280x720), das Fenster hat diese Größe. Die Konsole streckt es auf den ganzen Bildschirm; schneller wird das Spiel dadurch nicht.
 - Im Log (`STATS`) stehen je 10 s `cpu:` (Anteil eines Kerns je Thread; Nummern wie in den Zeilen `thread n: entry`, 0 ist der Thread von main, `gl` der GL-Thread) und `audio:` (Menge, Spitzenpegel und Wartezeit der Tonausgabe).
 - `FPS=0` in `env.txt` blendet die Bilder pro Sekunde aus, die oben links angezeigt werden (an der Switch standardmäßig an; unter Linux mit `FPS=1`).
 
@@ -38,6 +38,6 @@ Das Profil bremst das Spiel etwas; die FPS-Zahlen sind dabei nicht aussagekräft
 
 Der Ton kommt von den echten FMOD-Bibliotheken (`lib/libfmod*.so` im Spielordner), die zusammen mit dem Spiel nach C
 übersetzt sind. Die Klangdaten liegen in `Win/Audio` (4 GB, aus dem GOG-Installer). Beides muss auf der SD-Karte im
-Ordner `switch/brutal` liegen (`sdcard.sh` sammelt es). `NOSOUND=1` in `env.txt` lädt FMOD nicht (stumm, spart Rechenzeit).
+Ordner `switch/brutal` liegen (`sdcard.sh` sammelt es). `NOSOUND=1` in `env.txt` lädt FMOD nicht (stumm, spart Rechenzeit). `GAMELANG=de` in `env.txt`: Deutsch für ein neues Profil (braucht `Data/UI/FrontEnd/Movies/DE/`; ein bestehendes Profil stellt man im Optionsmenü um).
 `AUDIO=datei.wav` schreibt den Ton in eine Datei statt auf das Gerät (zum Prüfen).
 

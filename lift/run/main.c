@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <stdarg.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -190,6 +191,9 @@ void guest_context(Cpu *c, u32 stack_top) {
     c->gs = tp;
 }
 
+/* ___tls_get_addr (general dynamic model, argument in eax: {module, offset}); the program is module 1 */
+IMP(___tls_get_addr) { c->a.e = c->gs - tls_size + rd32(c->a.e + 4); }
+
 static void map_fixed(u32 addr, u32 size) {
     if (guest_map(addr, size)) { fprintf(stderr, "cannot map %08x..%08x\n", addr, addr + size); exit(1); }
 }
@@ -202,6 +206,31 @@ static const u8 *load(const char *path, size_t *size) {
     if (!data || fseek(f, 0, SEEK_SET) || fread(data, 1, *size, f) != *size) { perror(path); exit(1); }
     fclose(f);
     return data;
+}
+
+/* GAMELANG=de (en, fr, it, de, es, ja, or deDE ...): the language of a new profile, in
+   place of "language" in Data/Config/Buddha.cfg. The game sets sg_SystemLanguage once,
+   only while it is unset (6), so a value put there first wins. A profile that exists
+   keeps its own language (options menu). */
+static void set_language(const u8 *file, const Elf32_Ehdr *eh, const Elf32_Shdr *sh) {
+    static const char codes[][3] = {"en", "fr", "it", "de", "es", "ja"};
+    const char *want = getenv("GAMELANG");
+    if (!want || !*want) return;
+    int lang = -1;
+    for (int i = 0; i < 6; i++)
+        if (!strncasecmp(want, codes[i], 2)) lang = i;
+    for (int i = 0; lang >= 0 && i < eh->e_shnum; i++) {
+        if (sh[i].sh_type != SHT_SYMTAB) continue;
+        const Elf32_Sym *sym = (const void *)(file + sh[i].sh_offset);
+        const char *str = (const char *)file + sh[sh[i].sh_link].sh_offset;
+        for (unsigned k = 0; k < sh[i].sh_size / sizeof *sym; k++)
+            if (!strcmp(str + sym[k].st_name, "_ZL17sg_SystemLanguage")) {
+                wr32(sym[k].st_value, (u32)lang);
+                printf("language %s\n", codes[lang]);
+                return;
+            }
+    }
+    fprintf(stderr, "GAMELANG=%s: not set\n", want);
 }
 
 int main(int argc, char **argv) {
@@ -272,6 +301,7 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < count; i++) {
         if ((bound[i] = module_export(g_imports[i]))) { from_modules++; resolved++; }
         else if ((imports[i] = find_import(g_imports[i]))) resolved++;
+        else if (getenv("LISTMISSING")) printf("missing import: %s\n", g_imports[i]);
     }
 
     platform_signals();
@@ -295,6 +325,7 @@ int main(int argc, char **argv) {
         call_guest(c, fn, 3, args);
     }
     printf("constructors done\n");
+    set_language(file, eh, sh);
     fflush(stdout);
     u32 entry = 0;
     for (int i = 0; i < eh->e_shnum; i++) {

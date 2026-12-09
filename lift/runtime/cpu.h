@@ -20,7 +20,15 @@ typedef long double fp_t;
 #endif
 
 typedef union { u32 e; u16 x; struct { u8 l, h; } b; } Reg;
-typedef union { u8 b[16]; u16 w[8]; u32 d[4]; s32 i[4]; u64 q[2]; float f[4]; double df[2]; } Xmm;
+/* the v* members are GCC vectors: packed SSE operations become one host vector instruction (SSE, NEON) */
+typedef float v4f __attribute__((vector_size(16)));
+typedef double v2df __attribute__((vector_size(16)));
+typedef u32 v4u __attribute__((vector_size(16)));
+typedef s32 v4i __attribute__((vector_size(16)));
+typedef u64 v2q __attribute__((vector_size(16)));
+typedef s64 v2s __attribute__((vector_size(16)));
+typedef union { u8 b[16]; u16 w[8]; u32 d[4]; s32 i[4]; u64 q[2]; float f[4]; double df[2];
+                v4f vf; v2df vdf; v4u vd; v4i vi; v2q vq; } Xmm;
 
 typedef struct Cpu {
     Reg a, c, d, bx, sp, bp, si, di;
@@ -134,6 +142,13 @@ static inline fp_t ldf64(u32 a) {
 #define NANFIRST(p, e) ((p) != (p) ? (p) + (p) : (e))
 #else
 #define NANFIRST(p, e) (e)
+#endif
+/* addps/mulps (k f) and addpd/mulpd (k df) on the whole register: lane by lane where NaNs must be exact */
+#ifdef STRICT_NAN
+#define VNAN(d, s, n, k, op) for (int i_ = 0; i_ < (n); i_++) \
+    { __typeof__((d).k[0]) p = (d).k[i_], q = (s).k[i_]; (d).k[i_] = NANFIRST(p, p op q); }
+#else
+#define VNAN(d, s, n, k, op) ((d).v##k = (d).v##k op (s).v##k)
 #endif
 
 /* Out of range and NaN give the x86 "integer indefinite" value. */

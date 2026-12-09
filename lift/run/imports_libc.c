@@ -156,6 +156,14 @@ int guest_errno_of(int host) {
     if (host == ENOSYS) return 38;
     if (host == ENOTEMPTY) return 39;
     if (host == ETIMEDOUT) return 110;
+    /* sockets: i386 Linux numbers */
+    switch (host) {
+    case ENOTSOCK: return 88; case EMSGSIZE: return 90; case EAFNOSUPPORT: return 97; case EADDRINUSE: return 98;
+    case EADDRNOTAVAIL: return 99; case ENETUNREACH: return 101; case ECONNABORTED: return 103;
+    case ECONNRESET: return 104; case ENOBUFS: return 105; case EISCONN: return 106; case ENOTCONN: return 107;
+    case ECONNREFUSED: return 111; case EHOSTUNREACH: return 113; case EALREADY: return 114;
+    case EINPROGRESS: return 115;
+    }
     return 5; /* EIO */
 }
 IMP(__errno_location) { RET(errno_slot()); }

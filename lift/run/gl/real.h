@@ -22,7 +22,7 @@ static inline void *gl_pointer(u32 a) { return a < 0x08000000u ? (void *)(uintpt
 
 /* Every wrapper counts its calls; GLTIME=1 also measures the time (two clock readings per call, which costs
    more than many of the calls themselves). */
-typedef struct { unsigned long long ns, calls, skipped; } GlProf;
+typedef struct { unsigned long long ns, calls, skipped, run_ns; } GlProf;
 typedef struct { GlProf *p; unsigned long long t0; } GlTimer;
 static inline void gl_timer_end(GlTimer *t) {
     if (!t->t0) return;
@@ -30,6 +30,10 @@ static inline void gl_timer_end(GlTimer *t) {
     __atomic_add_fetch(&gl_spent, dt, __ATOMIC_RELAXED);
     __atomic_add_fetch(&t->p->ns, dt, __ATOMIC_RELAXED);
 }
+/* GLTIME=1 with the GL thread: the time of the call where it is run, not where it is queued */
+static inline void gl_run_end(GlTimer *t) { if (t->t0) t->p->run_ns += time_ns() - t->t0; }
+extern int gl_queue;
+#define GL_RUN_TIMED(prof) GlTimer run_ __attribute__((cleanup(gl_run_end), unused)) = {prof, gl_timing && gl_queue ? time_ns() : 0}
 extern int gl_who; /* GLWHO=1: report which threads make GL calls, switch contexts and present */
 void gl_who_called(Cpu *c);
 void gl_who_event(const char *what, u32 context);

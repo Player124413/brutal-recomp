@@ -169,10 +169,14 @@ static void load_module(Mod *m) {
             m->base, m->nimports, missing, unresolved);
 }
 
+static int sound_loaded;
 void modules_load(void) {
     if (getenv("NOSOUND") && strcmp(getenv("NOSOUND"), "0")) { fprintf(stderr, "NOSOUND: the FMOD libraries are not loaded\n"); return; }
     for (unsigned k = 0; k < MODS; k++) load_module(&mods[k]);
+    sound_loaded = 1;
 }
+/* for the replaced BinkFMODAudio_DF (lifter.py): without FMOD the videos have no sound */
+int sound_libraries(void) { return sound_loaded; }
 
 /* the constructors of every module, in order */
 void modules_init(Cpu *c) {

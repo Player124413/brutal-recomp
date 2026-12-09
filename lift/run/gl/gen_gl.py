@@ -144,7 +144,7 @@ for name, (ret, params) in sorted(prototypes.items()):
         before += "gl_buffers_changed(); "
     if name in ("glDeleteBuffers", "glDeleteBuffersARB"):  # the numbers will be given to new buffers
         before += f"gl_buffers_deleted({args[0]}, {args[1]}); "
-    print(f'static void run_{name}(Cpu *c) {{ (void)c; REAL({name}); {body} if (gl_check) gl_checked("{name}"); }}')
+    print(f'static void run_{name}(Cpu *c) {{ (void)c; GL_RUN_TIMED(&gl_prof[{i}]); REAL({name}); {body} if (gl_check) gl_checked("{name}"); }}')
     print(f'IMP({name}) {{ GL_TIMED(&gl_prof[{i}]); {before}'
           f'if (gl_queue) {{ {queue(name, ret, args, slots, slot)} return; }} run_{name}(c); }}')
 assert len(emitted) <= 4096
@@ -168,7 +168,9 @@ void gl_profile_report(unsigned frames) {
     gl_cache_report();
     gl_map_report(frames);
     gl_thread_report(frames);
-    for (int k = 0; k < 8; k++) {
+    if (gl_queue) /* the time on the GL thread, where there is one (the handwritten wrappers measure there anyway) */
+        for (unsigned i = 0; i < n; i++) if (gl_prof[i].run_ns) gl_prof[i].ns = gl_prof[i].run_ns;
+    for (int k = 0; k < (gl_queue ? 16 : 8); k++) {
         int best = -1;
         for (unsigned i = 0; i < n; i++)
             if (gl_prof[i].ns && (best < 0 || gl_prof[i].ns > gl_prof[best].ns)) best = i;
@@ -187,6 +189,6 @@ void gl_profile_report(unsigned frames) {
                 (double)gl_prof[best].calls / frames, (double)gl_prof[best].skipped / frames);
         gl_prof[best].calls = 0;
     }
-    for (unsigned i = 0; i < n; i++) gl_prof[i].ns = gl_prof[i].calls = gl_prof[i].skipped = 0;
+    for (unsigned i = 0; i < n; i++) gl_prof[i].ns = gl_prof[i].calls = gl_prof[i].skipped = gl_prof[i].run_ns = 0;
 }""")
 print(f"{len(prototypes)} prototypes, {skipped} not translated", file=sys.stderr)

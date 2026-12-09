@@ -339,9 +339,34 @@ OVERRIDES = {
     # _CPU_available probes with pushfd/popfd and cpuid: report no extensions, so
     # that Bink takes its plain code paths.
     0x0946ea50: "c->a.e = 0; c->sp.e += 4;",
-    # BinkSetSoundSystem: report failure, so videos play without a sound device
-    # (which would sit on top of FMOD, still a dummy).
-    0x094d6c30: "c->a.e = 0; c->sp.e += 4;",
+    # BinkFMODAudio_DF, the game's Bink sound system on FMOD: as the original (FMOD::EventSystem::getSystemObject
+    # into 0x9940c1c, return BinkFMOD_Open), but 0 without the FMOD libraries (NOSOUND), so that
+    # BinkSetSoundSystem fails and the videos play silent; with the dummy FMOD the Bink sound thread called a
+    # null pointer.
+    0x08c58c60: "extern int sound_libraries(void); "
+                "if (!sound_libraries()) { c->a.e = 0; c->sp.e += 4; return; } "
+                "c->sp.e -= 0x1c; wr32(c->sp.e + 4, 0x9940c1cu); wr32(c->sp.e, rd32(0x9938424u)); "
+                "push32(c, 0x8c58c78u); F_0863d5b0(c); "
+                "c->sp.e += 0x1c; c->a.e = 0x8c589f0u; c->sp.e += 4;",
+    # DFMath::HalfToFloat(unsigned short) and FloatToHalf(float): the game's own bit logic, exact (checked against
+    # the lifted code for all 65536 halves and 400M random floats). Zero keeps no sign; the denormal path is
+    # m * 2^-24, exact in float.
+    0x08ab0410: "u32 h = rd32(c->sp.e + 4) & 0xffffu, e = (h >> 10) & 31, m = h & 0x3ffu, s = h >> 15; float f; "
+                "if (!e) { if (!m) f = 0.0f; else { f = (float)m * 0x1p-24f; u32 t; __builtin_memcpy(&t, &f, 4); "
+                "t |= s << 31; __builtin_memcpy(&f, &t, 4); } } "
+                "else { u32 b = (e == 31 && !m) ? (0x7f800000u | s << 31) : (((e + 0x70) << 23) | (m << 13) | (s << 31)); "
+                "__builtin_memcpy(&f, &b, 4); } "
+                "fpush(c, f); c->sp.e += 4;",
+    0x08ab04e0: "u32 x = rd32(c->sp.e + 4), ex = (x >> 23) & 0xff, mant = x & 0x7fffffu, sign = x >> 31, a; "
+                "int d = (int)ex - 0x7f; "
+                "if (d < -14) { if (d < -25) a = 0; else { a = (mant | 0x800000u) >> (-14 - d); a += (a & 0x1000u) * 2; "
+                "if (a & 0x800000u) a = ((ex - 0x6fu) << 10) | sign << 15; else a = (a >> 13) | sign << 15; } } "
+                "else if (d == 0x80) a = (sign << 15 | 0x7c00u) | (mant != 0); "
+                "else { u32 r = mant + (x & 0x1000u) * 2, lo = 0; "
+                "if (r & 0x800000u) { lo = r & 0xfffu; r = 0; d = (int)ex - 0x7e; } a = sign << 15; "
+                "if (d > 15) { if (lo > 0x3ff) a |= 0x7fffu; else a |= 0x7c00u | lo; } "
+                "else a |= (r >> 13) | ((u32)(d + 15) << 10); } "
+                "c->a.e = a; c->sp.e += 4;",
     # libfmodex (loaded at 0x0a000000): FMOD_OS_SupportsSSE says no, so that the mixer takes the x87 paths
     # (the SSE ones use MMX registers, which are not translated)
     0x0a012540: "c->a.e = 0; c->sp.e += 4;",

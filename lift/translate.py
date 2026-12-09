@@ -459,14 +459,23 @@ def sse(x, m, ops):
         if suf[0] == "s":
             return f"{{{T} p = {X_(a)}.{kind}[0], q = {lane(b, kind)}; (void)p; {X_(a)}.{kind}[0] = {expr};}}"
         n = 4 if suf == "ps" else 2
+        d, v, bits, mask = X_(a), "v" + kind, ("vd", "v4u") if n == 4 else ("vq", "v2q"), None
+        if base in ("add", "mul"):  # whole-register vector operations (VNAN: lane by lane in the difftest)
+            return f"{{Xmm s = {full(b)}; VNAN({d}, s, {n}, {kind}, {'+' if base == 'add' else '*'});}}"
+        if base in ("sub", "div"):
+            return f"{{Xmm s = {full(b)}; {d}.{v} = {d}.{v} {'-' if base == 'sub' else '/'} s.{v};}}"
+        if base in ("min", "max"):  # p < q ? p : q, so q when unordered
+            vb, M = bits
+            return (f"{{Xmm s = {full(b)}, t = {d}; {M} m = ({M})(t.{v} {'<' if base == 'min' else '>'} s.{v}); "
+                    f"{d}.{vb} = (t.{vb} & m) | (s.{vb} & ~m);}}")
         return (f"{{Xmm s = {full(b)}; for (int i = 0; i < {n}; i++) {{{T} p = {X_(a)}.{kind}[i], "
                 f"q = s.{kind}[i]; (void)p; {X_(a)}.{kind}[i] = {expr};}}}}")
     logic = {"andps": "p & q", "andpd": "p & q", "pand": "p & q", "andnps": "~p & q", "andnpd": "~p & q",
              "pandn": "~p & q", "orps": "p | q", "orpd": "p | q", "por": "p | q",
              "xorps": "p ^ q", "xorpd": "p ^ q", "pxor": "p ^ q"}
     if m in logic:
-        return (f"{{Xmm s = {full(b)}; for (int i = 0; i < 2; i++) {{u64 p = {X_(a)}.q[i], q = s.q[i]; "
-                f"{X_(a)}.q[i] = {logic[m]};}}}}")
+        e = logic[m].replace("p", "t.vq").replace(" q", " s.vq")
+        return f"{{Xmm t = {X_(a)}, s = {full(b)}; {X_(a)}.vq = {e};}}"
     if m in ("rcpps", "rsqrtps", "rcpss", "rsqrtss"):  # the CPU only approximates these
         x.func.host_only = True
         e = "1.0f / q" if m[:3] == "rcp" else "1.0f / sqrtf(q)"
@@ -478,26 +487,30 @@ def sse(x, m, ops):
     if m == "cvtpd2ps":
         return (f"{{Xmm s = {full(b)}, r = {{{{0}}}}; r.f[0] = (float)s.df[0]; r.f[1] = (float)s.df[1]; "
                 f"{X_(a)} = r;}}")
-    lanes = {"paddd": "p + q", "psubd": "p - q", "pcmpeqd": "p == q ? ~0u : 0",
-             "pcmpgtd": "(s32)p > (s32)q ? ~0u : 0"}
+    lanes = {"paddd": "t.vd + s.vd", "psubd": "t.vd - s.vd", "pcmpeqd": "(v4u)(t.vd == s.vd)",
+             "pcmpgtd": "(v4u)(t.vi > s.vi)"}
     if m in lanes:
-        return (f"{{Xmm s = {full(b)}; for (int i = 0; i < 4; i++) {{u32 p = {X_(a)}.d[i], q = s.d[i]; "
-                f"{X_(a)}.d[i] = {lanes[m]};}}}}")
+        return f"{{Xmm t = {X_(a)}, s = {full(b)}; {X_(a)}.vd = {lanes[m]};}}"
     if m in ("pslld", "psrld", "psrad") and b.type == X.X86_OP_IMM:
         k = b.imm & 0xff
-        e = {"pslld": f"p << {k}" if k < 32 else "0", "psrld": f"p >> {k}" if k < 32 else "0",
-             "psrad": f"(s32)p >> {min(k, 31)}"}[m]
-        return f"for (int i = 0; i < 4; i++) {{u32 p = {X_(a)}.d[i]; {X_(a)}.d[i] = {e};}}"
+        d = X_(a)
+        if m == "psrad":
+            return f"{d}.vi = {d}.vi >> {min(k, 31)};"
+        if k >= 32:
+            return f"{d}.vd = {d}.vd ^ {d}.vd;"
+        return f"{d}.vd = {d}.vd {'<<' if m == 'pslld' else '>>'} {k};"
     if m in ("shufps", "pshufd"):
         k = ops[2].imm
-        first = "t" if m == "shufps" else "s"
-        return (f"{{Xmm t = {X_(a)}, s = {full(b)}, r; (void)t; r.d[0] = {first}.d[{k & 3}]; "
-                f"r.d[1] = {first}.d[{(k >> 2) & 3}]; r.d[2] = s.d[{(k >> 4) & 3}]; "
-                f"r.d[3] = s.d[{(k >> 6) & 3}]; {X_(a)} = r;}}")
+        i = [k & 3, (k >> 2) & 3, 4 + ((k >> 4) & 3), 4 + ((k >> 6) & 3)]
+        if m == "pshufd":
+            i = [j & 3 for j in i]
+            return f"{{Xmm s = {full(b)}; {X_(a)}.vd = __builtin_shuffle(s.vd, (v4u){{{', '.join(map(str, i))}}});}}"
+        return (f"{{Xmm t = {X_(a)}, s = {full(b)}; "
+                f"{X_(a)}.vd = __builtin_shuffle(t.vd, s.vd, (v4u){{{', '.join(map(str, i))}}});}}")
     if m in ("unpcklps", "punpckldq", "unpckhps", "punpckhdq"):
         o = 2 if m in ("unpckhps", "punpckhdq") else 0
-        return (f"{{Xmm t = {X_(a)}, s = {full(b)}, r = {{{{0}}}}; r.d[0] = t.d[{o}]; r.d[1] = s.d[{o}]; "
-                f"r.d[2] = t.d[{o + 1}]; r.d[3] = s.d[{o + 1}]; {X_(a)} = r;}}")
+        return (f"{{Xmm t = {X_(a)}, s = {full(b)}; "
+                f"{X_(a)}.vd = __builtin_shuffle(t.vd, s.vd, (v4u){{{o}, {4 + o}, {o + 1}, {5 + o}}});}}")
     unpack = {"punpcklbw": ("b", 8, 0), "punpckhbw": ("b", 8, 8),
               "punpcklwd": ("w", 4, 0), "punpckhwd": ("w", 4, 4)}
     if m in unpack:
@@ -513,9 +526,13 @@ def sse(x, m, ops):
         kind, T, bits, f = ("f", "float", "d", "~0u") if m[-1] == "s" else ("df", "double", "q", "~0ull")
         if m[-2] == "s":
             return f"{{{T} p = {X_(a)}.{kind}[0], q = {lane(b, kind)}; {X_(a)}.{bits}[0] = {e} ? {f} : 0;}}"
-        n = 4 if kind == "f" else 2
-        return (f"{{Xmm s = {full(b)}; for (int i = 0; i < {n}; i++) {{{T} p = {X_(a)}.{kind}[i], "
-                f"q = s.{kind}[i]; {X_(a)}.{bits}[i] = {e} ? {f} : 0;}}}}")
+        v, vb, M = ("vf", "vd", "v4u") if kind == "f" else ("vdf", "vq", "v2q")
+        p, q = f"t.{v}", f"s.{v}"
+        un = f"(({M})({p} != {p}) | ({M})({q} != {q}))"
+        ve = {"eq": f"({M})({p} == {q})", "lt": f"({M})({p} < {q})", "le": f"({M})({p} <= {q})", "unord": un,
+              "neq": f"~({M})({p} == {q})", "nlt": f"~({M})({p} < {q})", "nle": f"~({M})({p} <= {q})",
+              "ord": f"~{un}"}[m[3:-2]]
+        return f"{{Xmm t = {X_(a)}, s = {full(b)}; {X_(a)}.{vb} = {ve};}}"
     if m in ("ucomiss", "comiss", "ucomisd", "comisd"):
         kind, T = ("f", "float") if m.endswith("ss") else ("df", "double")
         return (f"{{{T} p = {X_(a)}.{kind}[0], q = {lane(b, kind)}; pf = isunordered(p, q); "
@@ -536,6 +553,8 @@ def sse(x, m, ops):
         src = X_(b) + ".q[0]" if isx(b) else f"rd64({x.addr(b)})"
         return f"{{Xmm s = {{{{0}}}}; s.q[0] = {src}; {X_(a)}.df[1] = s.f[1]; {X_(a)}.df[0] = s.f[0];}}"
     if m in ("cvtdq2ps", "cvttps2dq", "cvtps2dq"):
+        if m == "cvtdq2ps":
+            return f"{{Xmm s = {full(b)}; {X_(a)}.vf = __builtin_convertvector(s.vi, v4f);}}"
         e = {"cvtdq2ps": "r.f[i] = (float)s.i[i]", "cvttps2dq": "r.i[i] = to_i32(s.f[i])",
              "cvtps2dq": "r.i[i] = to_i32(rintf(s.f[i]))"}[m]
         return f"{{Xmm s = {full(b)}, r; for (int i = 0; i < 4; i++) {e}; {X_(a)} = r;}}"

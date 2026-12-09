@@ -31,6 +31,7 @@ static int idle, waiting;        /* the GL thread sleeps; the render thread slee
 static pthread_t worker;
 static int started;
 static unsigned long long syncs, queued, waits_full;
+static unsigned long long idle_ns, host_ns, reported; /* GLTIME=1 */
 
 static Queued *entry_at(unsigned long long position) { return (Queued *)host_ptr(arena + (u32)(position % ARENA)); }
 static unsigned long long done(void) { return __atomic_load_n(&tail, __ATOMIC_ACQUIRE); }
@@ -45,6 +46,7 @@ static void *run(void *start) {
     for (;;) {
         unsigned long long end = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
         if (at == end) {
+            unsigned long long idle_from = gl_timing ? time_ns() : 0;
             /* nothing to do: look again for a while (the game is in the middle of a frame), then sleep */
             for (int spin = 0; spin < 4000 && at == end; spin++) {
                 if (spin > 200) sched_yield();
@@ -57,10 +59,15 @@ static void *run(void *start) {
                 __atomic_store_n(&idle, 0, __ATOMIC_SEQ_CST);
                 pthread_mutex_unlock(&lock);
             }
+            if (idle_from) __atomic_add_fetch(&idle_ns, time_ns() - idle_from, __ATOMIC_RELAXED);
         }
         while (at != end) {
             Queued *e = entry_at(at);
-            if (e->flags & HOST) e->host();
+            if (e->flags & HOST) {
+                unsigned long long from = gl_timing ? time_ns() : 0;
+                e->host();
+                if (from) __atomic_add_fetch(&host_ns, time_ns() - from, __ATOMIC_RELAXED);
+            }
             else if (e->flags & SYNC) e->fn(e->cpu);
             else if (!(e->flags & WRAP)) {
                 cpu.sp.e = guest_address(e) + HEADER; /* the word there stands for the return address */
@@ -192,4 +199,13 @@ void gl_thread_report(unsigned frames) {
     fprintf(stderr, "gl thread: %.0f calls queued per frame, %.1f waited for, queue full %.1f times\n",
             (double)queued / frames, (double)syncs / frames, (double)waits_full / frames);
     queued = syncs = waits_full = 0;
+    if (gl_timing && gl_queue) { /* host calls: presenting the frame, which waits for the display */
+        unsigned long long now = time_ns(), idle_was = __atomic_exchange_n(&idle_ns, 0, __ATOMIC_RELAXED),
+                           host_was = __atomic_exchange_n(&host_ns, 0, __ATOMIC_RELAXED);
+        if (reported)
+            fprintf(stderr, "gl thread: %.1f ms per frame: %.1f without work, %.1f presenting, %.1f in GL calls\n",
+                    (now - reported) * 1e-6 / frames, idle_was * 1e-6 / frames, host_was * 1e-6 / frames,
+                    (double)(now - reported - idle_was - host_was) * 1e-6 / frames);
+        reported = now;
+    }
 }

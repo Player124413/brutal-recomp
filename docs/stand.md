@@ -53,6 +53,34 @@ Eingebaut und geprüft:
 Für den nächsten Konsolentest: einmal ohne alles (Bildzeit vergleichen mit vorher 45–85 ms in der Mission),
 dann mit `GLTHREAD=1` (siehe unten), dann `NOFLUSH=1`.
 
+## Hier geht es weiter (Stand 2026-12-06, 22:45)
+
+Konsole: erste Mission mit Ton bei 25–30 FPS, GL-Thread Standard. `build/nx/brutal.nro` von 22:44 misst mit
+`GLTIME=1` in `env.txt`, wofür der GL-Thread seine Zeit braucht (Zeilen `gl thread: … ms per frame` und
+`gl time:`). **Nächster Schritt: dieser Lauf auf der Konsole** (eine Minute Mission, mit Blitzeffekten), dann
+nach den Zahlen entscheiden: Zeichenaufrufe, Zustandsetzen davor oder Bildwechsel. Offene Fragen an den Nutzer:
+klingt der Ton verzerrt (Spitzenpegel am Anschlag)? Ruckelt derselbe Effekt auch beim zweiten Mal?
+(Geklärt: bei `RES=640x360` füllt das Bild den ganzen Bildschirm, die Konsole streckt es.)
+
+Öffentliches Repository: `public/` (eigenes Git-Repository, github.com/dtnprt/brutal-recomp, MIT), gefüllt
+nur durch `tools/publish.sh`; Stand dort: der erste Commit vom 2026-12-06, ohne die Änderungen danach.
+
+## Leistung und Ton, 2026-12-08 (am PC, Konsole ungetestet)
+
+- Gepacktes SSE wird als GCC-Vektor übersetzt (`Xmm.vf/vd/vq`, `__builtin_shuffle`, `VNAN` in `cpu.h`; im
+  Differenztest mit `STRICT_NAN` weiter Lane für Lane): `ParticleVertex::Fill` 5,8 % → 1,5 %,
+  `_UpdateParticles` 3,0 % → 1,5 % im Profil; Zeit je Bild am PC gleich (7,2–7,7 ms) bei ca. 12 % mehr
+  Zeichenaufrufen in der Messszene (der Ablauf ist nicht ganz gleich). Differenztest x87: 1822 gleich, 1 einmalige
+  Schwankung (`08bd25a0`, reines x87, einzeln 4× gleich); ARM64/qemu gegen x86: 0 Abweichungen, 72 Läufe nur NaN-Bits.
+- Videos mit Ton, `NOSOUND` ohne Absturz, `GAMELANG=de` (siehe Offene Liste 5 und 6).
+- Profil am PC jetzt: `__syscall_cancel_arch_end` (Warten/Futex) 6 %, `OccluderFrustum::TestOcclusion` 4–6 %,
+  `x87_rotate` 1,5–3,7 %, `guest_indirect` 3 %, Half-Float-Umrechnung zusammen ca. 4 %.
+- Half-Float (5034e19): `HalfToFloat`/`FloatToHalf` als eigener C-Code in `OVERRIDES`, die Bitlogik des Spiels genau
+  nachgebildet (Null verliert das Vorzeichen, Denormal `m*2^-24`); geprüft gegen den gelifteten Code: alle 65536
+  Halbwerte, 400 Mio. Zufallsfloats, 0 Abweichungen. Profil 4 % → ca. 2,5 %, Zeit je Bild 7,0 ms.
+- `OccluderFrustum::TestOcclusion` (Box3-Variante `08aa8770`, 6,8 %): der erzeugte Code ist schon dicht (x87-Werte in
+  Registern, 18 Zugriffe auf den Zustand in 2300 Zeilen Assembler); mehr nur per Handersatz der Funktion.
+
 ## Offene Liste
 
 1. Konsolentest der Punkte oben; danach `CORES` und GL-Thread-Kern festlegen.
@@ -60,9 +88,14 @@ dann mit `GLTHREAD=1` (siehe unten), dann `NOFLUSH=1`.
    Mutex-Operation nimmt zusätzlich `table_lock`), `guest_indirect` (2 %), `-O2` neu messen.
 3. Eine schwere Szene (offene Welt, Schlacht) am PC messen: Zeichenaufrufe je Bild.
 4. Ton auf der Konsole (FMOD läuft am PC).
-5. Deutsch einstellbar machen: Texte (`Loc_deDE`) und Sprachausgabe (`Win/Audio/BrutalLegend_German`) sind im
-   Installer; die Abfrage der Systemsprache beantwortet die Laufzeit bisher nicht. Ungetestet.
-6. Fehlende Importe (Rumble, einige `std::string`, `popen`), 26 nicht übersetzte MMX-Funktionen (Bink).
+5. Deutsch: erledigt am PC (2026-12-08). `GAMELANG=de` (auch `env.txt`) gibt einem neuen Profil die Sprache
+   (Text `Loc_deDE`, Sprachausgabe `German_Streaming.fsb`, Menü „Neues Spiel“); ein bestehendes Profil behält
+   seine Sprache, umstellen im Optionsmenü. Das Spiel liest sonst `language="deDE"` aus `Data/Config/Buddha.cfg`.
+   Nötig sind die Menüvideos `Data/UI/FrontEnd/Movies/DE/` (71 MB, fehlten im entpackten Ordner, ohne sie bleibt
+   das Menü schwarz); auf die SD-Karte kopieren. In der Mission und auf der Konsole ungetestet.
+6. Videos haben Ton (2026-12-08, am PC: Platzhalter für `BinkSetSoundSystem` im Lifter entfernt, Bink spielt über
+   `BinkFMOD_*` in FMOD; Aufnahme mit `AUDIO=` plausibel, etwas Übersteuerung). Auf der Konsole ungetestet.
+6. Fehlende Importe: erledigt (2026-12-09, `imports_extra.c`, 513 von 514, `_setjmp` löst der Übersetzer; `LISTMISSING=1` listet sie). Offen: 26 nicht übersetzte MMX-Funktionen (Bink).
 7. **Multiplayer (Wunsch des Nutzers, 2026-12-06):** den Online-Multiplayer durch einen eigenen ersetzen und
    einen Server dafür bauen. Der Multiplayer-Code ist im Programm enthalten (Lobby `NetINetLobby`, `NetSession`,
    Skirmish), hängt aber an Steamworks (`SteamMatchmaking`, `SteamNetworking`); bei uns ist Steam eine Attrappe
@@ -223,7 +256,7 @@ Attrappen (nichts ist zu sehen oder zu hören):
 
 Eingriffe in den Spielcode (`OVERRIDES` in `lift/lifter.py`):
 - `_CPU_available` meldet keine Erweiterungen (Bink nimmt die Wege ohne MMX).
-- `BinkSetSoundSystem` meldet Fehlschlag: Videos ohne Ton.
+- `BinkSetSoundSystem` meldete Fehlschlag (Platzhalter, 2026-12-08 entfernt): Videos waren ohne Ton.
 
 Nicht übersetzt: 26 Funktionen, fast alle MMX (Bink), eine mit unbekanntem Aufrufziel.
 Sie brechen beim Aufruf ab.
