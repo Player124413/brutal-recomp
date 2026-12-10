@@ -17,8 +17,8 @@ mit „ES 2“ und einem Puffer hängt es nichts an und schickt die Schreiber tr
 das, was der Treiber dann ablehnt. Der Test läuft in `check_gl4es.sh` mit.
 
 Dazu eine Zeile im Journal, die beim nächsten Bericht die Frage beantwortet, ohne raten zu
-müssen: `gl4es: told ES 3, draw buffers 4, colour attachments 4, GLSL ES 3.00 yes`, und, falls
-es schiefgeht, `gl4es: one draw buffer only …; LIBGL_ES is …`.
+müssen: `gl4es: LIBGL_ES=3, draw buffers 4, colour attachments 4`, und, falls es schiefgeht,
+`gl4es: only one draw buffer — a shader that writes gl_FragData[1] will fail …`.
 
 ## Shader-Fehler: gl4es wurde die falsche GLES gesagt, 2026-12-10 (Telefon)
 

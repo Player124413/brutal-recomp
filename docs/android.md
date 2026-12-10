@@ -206,7 +206,8 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
   (`test/gl4es/shaderconv_check.c`: ein Vier-Ziel-Shader bekommt mit vier Puffern die
   Erweiterung, mit einem nicht). Das Verhalten eines echten Treibers bleibt offen.
   Beim Start steht im Journal, was gl4es zu wissen glaubt:
-  `gl4es: told ES 3, draw buffers 4, colour attachments 4, GLSL ES 3.00 yes`.
+  `gl4es: LIBGL_ES=3, draw buffers 4, colour attachments 4` — und, falls es schiefgeht,
+  `gl4es: only one draw buffer — a shader that writes gl_FragData[1] will fail …`.
 
 - **`gl_address()` fragt gl4es zuerst**, dann den Treiber. Was gl4es nicht kennt (reines GLES 3.0 wie
   `glBlitFramebuffer`), kommt unverändert vom Treiber — es geht also nichts verloren, was vorher ging.
