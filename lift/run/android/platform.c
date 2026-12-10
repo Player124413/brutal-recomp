@@ -169,6 +169,39 @@ void platform_thread(int index) {
 }
 
 /* ---- start ---- */
+/* A small door for the switches that are not in the launcher: every line of
+   files/gl_env.txt that looks like NAME=VALUE is put into the environment before
+   the game starts. It is how LIBGL_FB (gl4es), NOFLUSH, GLCACHE or RES are tried
+   on a phone without a rebuild:
+
+       adb shell run-as dev.brutal.recomp ...
+       or: Android/data/dev.brutal.recomp/files/gl_env.txt
+
+   The file lives next to the game, so a file manager can write it. */
+static void read_env_file(void) {
+    if (!android_config.root[0]) return;
+    char path[640];
+    snprintf(path, sizeof path, "%s/gl_env.txt", android_config.root);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == '\n' || *p == 0) continue;
+        char *eq = strchr(p, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *value = eq + 1;
+        size_t n = strlen(value);
+        while (n && (value[n - 1] == '\n' || value[n - 1] == '\r' || value[n - 1] == ' ')) value[--n] = 0;
+        if (!*p) continue;
+        setenv(p, value, 1);
+        LOGI("env: %s=%s", p, value);
+    }
+    fclose(f);
+}
+
 static void redirect_log(void) {
     if (!android_config.log[0]) return;
     int fd = open(android_config.log, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -192,6 +225,7 @@ const char *platform_start(const char *game) {
     if (android_config.stats) setenv("STATS", "1", 1);
     if (android_config.fps_overlay) setenv("FPS", "1", 1);
     if (android_config.cache[0]) setenv("SHADERCACHE", android_config.cache, 1);
+    read_env_file(); /* last, so that gl_env.txt wins over the launcher's switches */
     LOGI("device: %s, %d cores, fastest %ld kHz, %llu MB, tier %d", android_device_name(), android_core_count(),
          android_max_frequency(android_fastest_core()), android_memory_mb(), android_device_tier());
     LOGI("picture: %s in a %dx%d window at %d Hz", android_config.res, android_config.display_w,
@@ -229,6 +263,11 @@ void platform_signals(void) {
     int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
     for (unsigned i = 0; i < sizeof sigs / sizeof *sigs; i++) sigaction(sigs[i], &sa, 0);
 }
+
+/* profile.c is not part of this build: its sampler is for a PC with ucontext, and
+   the one place that saves a profile is posix.c, which this file replaces. The
+   Switch build keeps its own empty one for the same reason. */
+void profile_save(void) {}
 
 /* ---- the ten second report ---- */
 void platform_report(void) {

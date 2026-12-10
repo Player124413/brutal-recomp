@@ -11,6 +11,7 @@
 #   lift/run/*.c               the runtime; posix.c is replaced by android/platform.c
 #   lift/run/gl/{real,cache,thread}.c
 #   lift/run/android/*.c       the Android layer
+#   third_party/gl4es          desktop GL 2.x on OpenGL ES 3.00 (see GL4ES below)
 #
 # The guest's 4 GB window lies at GUEST_BASE in the 64 bit address space, as on the
 # Switch; nothing is committed until the game asks for it (android/platform.c).
@@ -19,6 +20,12 @@ project(brutal LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+
+# Desktop OpenGL on GLES: gl4es (default) or the built-in emulation in
+# lift/run/android/gl/. Both are built either way (the built-in one is the fallback
+# and GL4ES=0 selects it at run time); this switch only decides which one is in
+# front and whether the ~80 gl4es files are compiled at all.
+option(GL4ES "translate desktop GL with the vendored gl4es" ON)
 
 if(NOT ANDROID)
     message(FATAL_ERROR "this build is for Android (the NDK toolchain)")
@@ -39,7 +46,16 @@ endif()
 file(GLOB GEN_SRC "${GEN}/*.c")
 file(GLOB FMOD_SRC "${FMOD}/*/*.c")
 file(GLOB RUNTIME_SRC "${REPO}/lift/run/*.c")
-list(REMOVE_ITEM RUNTIME_SRC "${REPO}/lift/run/posix.c") # android/platform.c takes its place
+# What the other two builds leave out, for the same reasons (lift/run/Makefile,
+# lift/run/switch/Makefile):
+#   posix.c      android/platform.c takes its place
+#   imports_gl.c the dummy graphics: gl/real.c and the wrappers are the graphics, and
+#                a second registration of the same names would win over them
+#   profile.c    the PC sampler; android/platform.c has an empty profile_save()
+list(REMOVE_ITEM RUNTIME_SRC
+    "${REPO}/lift/run/posix.c"
+    "${REPO}/lift/run/imports_gl.c"
+    "${REPO}/lift/run/profile.c")
 set(GL_SRC
     "${REPO}/lift/run/gl/real.c"
     "${REPO}/lift/run/gl/cache.c"
@@ -50,11 +66,41 @@ set(ANDROID_SRC
     "${REPO}/lift/run/android/audio.c"
     "${REPO}/lift/run/android/input.c"
     "${REPO}/lift/run/android/jni.c"
+    "${REPO}/lift/run/android/gl4es_glue.c"
     "${REPO}/lift/run/android/gl/compat.c"
     "${REPO}/lift/run/android/gl/egl_android.c"
     "${REPO}/lift/run/android/gl/glsl120_es300.c"
     "${REPO}/lift/run/android/gl/arbprog.c"
     "${REPO}/lift/run/android/gl/formats.c")
+
+# ---- gl4es -------------------------------------------------------------------
+# Static, with NO_LOADER and NOEGL: the EGL context and the surface are ours
+# (gl/egl_android.c), gl4es only translates the calls in between. The file set is
+# the one src/CMakeLists.txt of gl4es names for this configuration (everything in
+# src/gl plus glx/hardext.c); the pinned version is in third_party/gl4es/VENDOR.md.
+set(GL4ES_DIR "${REPO}/third_party/gl4es")
+if(GL4ES)
+    if(NOT EXISTS "${GL4ES_DIR}/src/gl/gl4es.c")
+        message(FATAL_ERROR "gl4es is not there: see third_party/gl4es/VENDOR.md, or configure with -DGL4ES=OFF")
+    endif()
+    file(GLOB GL4ES_SRC
+        "${GL4ES_DIR}/src/gl/*.c"
+        "${GL4ES_DIR}/src/gl/math/*.c"
+        "${GL4ES_DIR}/src/gl/wrap/*.c")
+    list(APPEND GL4ES_SRC "${GL4ES_DIR}/src/glx/hardext.c")
+    add_library(gl4es STATIC ${GL4ES_SRC})
+    target_include_directories(gl4es PRIVATE
+        "${GL4ES_DIR}/include"
+        "${GL4ES_DIR}/src"
+        "${GL4ES_DIR}/src/gl"
+        "${GL4ES_DIR}/src/glx")
+    target_compile_definitions(gl4es PRIVATE
+        ANDROID NOX11 NO_GBM NOEGL NO_LOADER NO_INIT_CONSTRUCTOR STATICLIB
+        DEFAULT_ES=2 USE_ANDROID_LOG)
+    target_compile_options(gl4es PRIVATE -std=gnu11 -funwind-tables -w)
+    set_target_properties(gl4es PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(gl4es PRIVATE log)
+endif()
 
 add_library(brutal SHARED
     ${GEN_SRC}
@@ -99,6 +145,17 @@ target_compile_options(brutal PRIVATE
     $<$<CONFIG:Debug>:-g1>)
 
 # FP_DOUBLE: the x87 registers as double, as on the Switch (see runtime/cpu.h)
+if(GL4ES)
+    # No include directory from gl4es for the main target: it ships its own
+    # EGL/GLES/GL headers, and they must not shadow the platform's. The one header
+    # the glue needs (gl4esinit.h) is included by path in gl4es_glue.c.
+    target_compile_definitions(brutal PRIVATE GL4ES=1)
+    target_link_libraries(brutal gl4es)
+    message(STATUS "gl4es: desktop GL through third_party/gl4es (GL4ES=0 at run time falls back)")
+else()
+    message(STATUS "gl4es: off, the built-in emulation in lift/run/android/gl is the only layer")
+endif()
+
 target_link_libraries(brutal
     android
     log

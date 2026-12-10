@@ -21,6 +21,7 @@
 #include "input.h"
 #include "runtime.h"
 #include "config.h"
+#include "gl4es_glue.h"
 
 #define TAG "brutal-window"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -71,12 +72,16 @@ static void w_SDL_GL_SetSwapInterval(Cpu *c) {
     RET(0);
 }
 static void present(void) {
+    /* gl4es ends the frame here: with LIBGL_FB=1/2 it blits its own framebuffer
+       onto ours, and either way it wants to know the frame is over */
+    android_gl4es_pre_swap();
     /* the surface may have gone (home button, screen off): wait here rather than
        draw into nothing; the Activity brings a new window when it comes back */
     for (int waits = 0; android_egl_present() == 1; waits++) {
-        if (android_input_should_quit()) return;
+        if (android_input_should_quit()) break;
         android_egl_wait_for_window(waits < 100 ? 1 : 8);
     }
+    android_gl4es_post_swap();
 }
 static unsigned long long presented; /* frames the GL thread has shown */
 static void w_SDL_GL_SwapWindow(Cpu *c) {

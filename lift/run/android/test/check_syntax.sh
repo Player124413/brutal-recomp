@@ -32,7 +32,7 @@ mkdir -p "$inc/KHR"
 
 out=build/android-check
 flags="-std=gnu11 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
-       -DANDROID_GL -DGUEST_BASE=0x2000000000ull -DFP_DOUBLE -DLIFTED -DPRM=1
+       -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull -DFP_DOUBLE -DLIFTED -DPRM=1
        -DEGL_NO_X11
        -I$stub -I$inc -Ilift/run/android/include -Ilift/run/android -Ilift/run/android/gl
        -Ilift/run -Ilift/runtime -Ilift/test -Ibuild/android/wrappers"
@@ -40,7 +40,7 @@ status=0
 for f in lift/run/android/gl/glsl120_es300.c lift/run/android/gl/arbprog.c \
          lift/run/android/gl/formats.c lift/run/android/gl/compat.c lift/run/android/gl/egl_android.c \
          lift/run/android/input.c lift/run/android/platform.c lift/run/android/audio.c \
-         lift/run/android/window.c lift/run/android/jni.c; do
+         lift/run/android/window.c lift/run/android/gl4es_glue.c lift/run/android/jni.c; do
     printf '%-46s' "$f"
     if $CC $flags "$f" 2> "$out/$(basename "$f").log"; then
         echo ok
@@ -73,8 +73,9 @@ done
 # the shared graphics layer, as the Android build compiles it
 for f in lift/run/gl/real.c lift/run/gl/cache.c lift/run/gl/thread.c; do
     printf '%-46s' "$f"
-    if $CC -std=gnu11 -fsyntax-only -Wall -DANDROID_GL -DGUEST_BASE=0x2000000000ull -DFP_DOUBLE -DLIFTED \
-          -DEGL_NO_X11 -I$stub -I$inc -Ilift/run/android/include -Ilift/run/android/gl -Ilift/run/gl \
+    if $CC -std=gnu11 -fsyntax-only -Wall -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull \
+          -DFP_DOUBLE -DLIFTED -DEGL_NO_X11 -I$stub -I$inc -Ilift/run/android/include \
+          -Ilift/run/android -Ilift/run/android/gl -Ilift/run/gl \
           -Ilift/run -Ilift/runtime -Ilift/test "$f" 2> "$out/$(basename "$f").log"; then
         echo ok
     else

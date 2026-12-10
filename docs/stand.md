@@ -21,6 +21,17 @@ Gebaut und auf dem Entwicklungsrechner geprüft (kein NDK hier, also **kein** AP
   `gl_compat_report()` hängt jetzt im Zehn-Sekunden-Bericht; `NOFLUSH` bleibt aus (Switch: 15 Bilder gekostet);
   `ANDROID=1` wird in `platform_start()` gesetzt, sonst installiert `window.c` die SDL-Ersetzungen nicht.
 
+Nachtrag, gleicher Tag: Desktop-GL läuft jetzt über **gl4es** (`third_party/gl4es`, MIT, 1.1.7, Commit in
+`VENDOR.md`), statisch, ohne eigenen Loader und ohne eigenes EGL; die eingebaute Übersetzung
+(`gl/glsl120_es300.c`, `gl/arbprog.c`, `gl/compat.c`) bleibt als Rückfallweg und wird mit `GL4ES=0` wieder
+nach vorne geschaltet. Geprüft auf dem Entwicklungsrechner: gl4es baut mit den Host-Flags, die
+Klebeschicht (`gl4es_glue.c`) wird dagegen übersetzt und gelinkt, und
+`lift/run/android/test/check_gl4es.sh` führt sie gegen einen nachgebildeten GLES-Treiber aus — dabei kam
+heraus, dass gl4es die ARB-Programm-Einstiegspunkte erst nach der Treibererkennung beantwortet
+(`hardext.esversion>1`), also darf `android_gl4es_init()` nicht vor dem ersten Kontext laufen; der Test hält
+beides fest. Außerdem: `gl_env.txt` im Spielordner setzt `LIBGL_*`, `GL4ES`, `NOFLUSH`, `RES` und andere
+Schalter ohne Neubau.
+
 Offen: das APK bauen und auf Geräten messen. Ohne Messung keine Aussage zu 60 fps — die Rechnung aus den
 PC-Werten (7,4 ms CPU je Bild) lässt 60 fps nur auf schnellen Geräten erwarten.
 

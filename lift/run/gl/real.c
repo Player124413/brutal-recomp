@@ -10,9 +10,13 @@
 #include <EGL/eglext.h>
 #ifdef ANDROID_GL
 /* the Android build: OpenGL ES 3.00 through EGL, and the desktop GL emulation in
-   front of it (android/gl/compat.c, android/gl/egl_android.c) */
+   front of it. Two of those exist: gl4es (third_party/gl4es, the default) and the
+   built-in one (android/gl/compat.c), which GL4ES=0 switches back to. */
 #include "compat.h"
 #include "egl_android.h"
+#ifdef GL4ES
+#include "gl4es_glue.h"
+#endif
 #endif
 
 int gl_drawing, gl_check, gl_no_flush;
@@ -39,11 +43,10 @@ static void settings(void) {
     gl_no_flush = getenv("NOFLUSH") && strcmp(getenv("NOFLUSH"), "0");
     gl_cache_setup();
 #ifdef ANDROID_GL
-    /* on Android both are on unless the settings say otherwise: the GL thread
-       raised the Switch from 18-26 to 26-30 FPS (docs/stand.md), and glFlush costs
-       a trip into the driver for nothing (NOFLUSH) */
+    /* the GL thread is on unless the settings say otherwise: on the Switch it
+       raised the game from 18-26 to 26-30 FPS (docs/stand.md). NOFLUSH is left
+       alone: it cost 15 FPS there, so android/platform.c does not set it. */
     gl_threading = !getenv("GLTHREAD") || strcmp(getenv("GLTHREAD"), "0");
-    if (!getenv("NOFLUSH")) gl_no_flush = 1;
 #else
     gl_threading = getenv("GLTHREAD") && strcmp(getenv("GLTHREAD"), "0");
 #endif
@@ -57,7 +60,14 @@ void gl_use_host(void *(*address)(const char *name)) {
 }
 void *gl_address(const char *name) {
 #ifdef ANDROID_GL
-    /* what GLES cannot do is emulated first; the rest comes from the driver */
+    /* The desktop GL emulation first, then the driver: what GLES cannot do is
+       emulated, and everything else the driver knows is asked directly. */
+#ifdef GL4ES
+    if (android_gl4es_enabled()) { /* gl4es, unless GL4ES=0 */
+        void *translated = android_gl4es_address(name);
+        if (translated) return translated;
+    } else
+#endif
     {
         void *emulated = gl_compat_address(name);
         if (emulated) return emulated;
@@ -128,6 +138,9 @@ u32 gl_create_context(void) {
 #ifdef ANDROID_GL
     android_egl_swap_interval(getenv("VSYNC") && !strcmp(getenv("VSYNC"), "0") ? 0 : 1);
     gl_compat_new_context(); /* nothing of the old context's objects is valid here */
+#ifdef GL4ES
+    android_gl4es_new_context();
+#endif
 #endif
     if (gl_threading) { /* the GL thread takes the context and keeps it, see thread.c */
         gl_cache_new_context();
@@ -162,6 +175,11 @@ static int make_current(u32 handle) {
             eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, contexts[i])) {
 #ifdef ANDROID_GL
             android_egl_note_context(contexts[i]); /* the GL thread, so a new surface can be made current */
+#ifdef GL4ES
+            /* gl4es queries the driver when it starts itself: a context has to be
+               current, and this is the first moment there is one */
+            android_gl4es_init();
+#endif
 #endif
             return 0;
         }

@@ -19,9 +19,10 @@ Not affiliated with Double Fine Productions, Electronic Arts, GOG or Nintendo.
 - Switch 1 (Atmosphère homebrew, `.nro`): runs into the first mission with sound at 25 to 30 frames a second in
   handheld mode. Little beyond the first mission has been tried.
 - Android (arm64-v8a, Android 8 and later): the launcher, the touch controls and the whole native layer are
-  written and are checked on the development machine (syntax check plus 61 unit tests of the shader and format
-  translators); the APK itself has **not** been built or run yet, because this checkout has no NDK. What is
-  missing is a machine with the SDK, not code. `docs/android.md` says what is there and what to expect.
+  written and are checked on the development machine (syntax check, 61 unit tests of the translators, and
+  gl4es built for the host with the glue run against a pretend driver); the APK itself has **not** been built
+  and the game has not run on a phone yet, because this checkout has no NDK. What is missing is a machine with
+  the SDK, not code. `docs/android.md` says what is there and what to expect.
 - Videos play without sound. Online multiplayer does not work (it needs Steam).
 
 The notes in `docs/` are in German; `docs/stand.md` is the running log of what works and what is open.
@@ -54,7 +55,8 @@ where and checks that it is there. `docs/android.md` has the details.
 | `lift/lifter.py`, `lift/translate.py` | the translator, x86 to C (uses capstone) |
 | `lift/runtime/` | the model of the guest CPU which the generated C is written against |
 | `lift/run/` | the runtime: imports, OpenGL wrappers and cache, GL thread, sound, Linux and Switch platform code |
-| `lift/run/android/` | the Android layer: platform, AAudio sound, touch and pad input, EGL, desktop GL on GLES 3.0, the JNI edge |
+| `lift/run/android/` | the Android layer: platform, AAudio sound, touch and pad input, EGL, the glue to gl4es, the built-in desktop-GL-on-GLES fallback, the JNI edge |
+| `third_party/gl4es/` | gl4es (MIT, vendored): desktop OpenGL 2.x on OpenGL ES, the layer in front of the driver on Android. `VENDOR.md` has the commit and what was left out |
 | `app/` | the Android app: launcher, touch controls with an editor, and the Gradle/NDK build |
 | `lift/test/` | differential test: translated functions against the original code |
 | `tools/` | installer and pack file readers, the container, analysis |
@@ -63,3 +65,6 @@ where and checks that it is there. `docs/android.md` has the details.
 
 MIT, see `LICENSE`. It covers the code and notes in this repository only: not the game, and nothing made from
 it.
+
+`third_party/gl4es` is MIT as well, with its own copyright holders; see `third_party/gl4es/LICENSE` and
+`third_party/gl4es/VENDOR.md`.

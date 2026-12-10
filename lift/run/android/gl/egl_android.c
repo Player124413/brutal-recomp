@@ -52,6 +52,16 @@ void android_window_size(int *w, int *h) {
     *h = height;
     pthread_mutex_unlock(&lock);
 }
+/* The size of the default framebuffer, which is the buffer geometry, not the window:
+   gl4es asks for it when it renders into an FBO of its own (LIBGL_FB) and has to
+   blit that to the screen, and for the scissor box of the back buffer. */
+void android_window_draw_size(int *w, int *h) {
+    pthread_mutex_lock(&lock);
+    int bw = buffer_w, bh = buffer_h;
+    *w = bw > 0 ? bw : width;
+    *h = bh > 0 ? bh : height;
+    pthread_mutex_unlock(&lock);
+}
 int android_window_rate(void) {
     pthread_mutex_lock(&lock);
     int r = rate;

@@ -5,9 +5,11 @@ Der Android-Port ist dieselbe hochgezogene Spielversion wie auf der Switch und u
 (`lift/run/android/`) und eine App (`app/`) mit Launcher, berührbarem Pad und einem Editor dafür.
 
 **Stand.** Der ganze native Teil ist geschrieben und lässt sich auf dem Entwicklungsrechner prüfen
-(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien, 61 Einheitentests).
-Der Kotlin-Teil der App wird dabei gegen Nachbildungen der Android-Schnittstelle übersetzt
-(`app/tools/check_kotlin.sh`, braucht `kotlinc`): 0 Fehler. Ein echtes Gerät hat bisher niemand angefasst.
+(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien, 61 Einheitentests,
+gl4es für den Host gebaut und die Klebeschicht gegen einen nachgebildeten Treiber ausgeführt — Namen,
+`GL4ES=0`, Startreihenfolge). Der Kotlin-Teil der App wird gegen Nachbildungen der Android-Schnittstelle
+übersetzt (`app/tools/check_kotlin.sh`, braucht `kotlinc`): 0 Fehler. Ein echtes Gerät hat bisher niemand
+angefasst, und ein echtes GLES hat gl4es hier auch noch nicht gesehen — das ist der nächste Schritt.
 Ein APK wurde hier **nicht** gebaut und das Spiel auf keinem Telefon gestartet — in dieser Umgebung gibt es
 kein NDK, kein SDK und kein JDK. Was fehlt, ist ein Rechner mit Android Studio, nicht Code. Die folgenden
 Abschnitte sagen deshalb an den Stellen, wo es noch keine Messung gibt, ausdrücklich „ungeprüft“.
@@ -47,25 +49,78 @@ umgewandelt; vier Gigabyte Videos und Musik bleiben, wo sie sind. Der zweite Spe
 kennt (`/sdcard/Android/data/...`), braucht ab Android 11 keinen Zugriff auf den ganzen Speicher — deshalb
 liegt das Spiel dort und nicht in `/sdcard/game`.
 
-## Grafik: Desktop-OpenGL auf OpenGL ES 3.0
+## Grafik: Desktop-OpenGL auf OpenGL ES 3.0 — mit gl4es
 
 Das Spiel will Desktop-GL 2.x mit Kompatibilitätsprofil: GLSL 1.20, ARB-Assemblerprogramme
-(`glProgramStringARB`), `glAlphaFunc`, Matrixstapel, `glMapBuffer`, `glXGetProcAddressARB`. Ein Telefon hat
-GLES 3.0 und sonst nichts. Drei Schichten lösen das:
+(`glProgramStringARB`), die Fixed-Function-Pipeline, Matrixstapel, `glAlphaFunc`, `glMapBuffer`,
+`glXGetProcAddressARB`. Ein Telefon hat GLES 3.0 und sonst nichts.
 
-1. **`gl/glsl120_es300.c`** — GLSL 1.20 nach GLSL ES 3.00: `attribute`/`varying`, `gl_FragColor`,
-   `texture2D`, `#version`, Präzisionsangaben, Integer-Literale.
-2. **`gl/arbprog.c`** — ARB-Assembler nach GLSL ES 3.00: Quell- und Zieloperanden, Masken, Satelliten,
-   `PARAM`/`ATTRIB`/`OUTPUT`/`TEMP`, die Matrix- und Umgebungsparameter. Ergebnis wird als Programm mit
-   einem Namen ab `0x40000000` gehalten, damit das Spiel seine Programme wiedererkennt.
-3. **`gl/compat.c`** — der Zustand, den ES nicht hat: Matrixstapel (als `uniform mat4 arb_matrix0..3`,
-   die Zeilen als `vec4`), `glAlphaFunc` (als Uniform im erzeugten Shader), `glMapBuffer`/`glGetBufferSubData`
-   über einen Schatten, `glGet*`-Abfragen, Formatübersetzung. Was gar nicht geht, wird **gezählt und
-   gemeldet** statt still verschluckt: `gl_compat_report()` schreibt es alle zehn Sekunden ins Log
-   („not emulated: … calls per frame“).
+Vorne steht jetzt **gl4es** (`third_party/gl4es`, MIT, Version 1.1.7, Commit in `VENDOR.md`): dieselbe
+Bibliothek, mit der Emulatoren und andere Ports alte Spiele auf GLES bringen. Sie deckt genau das ab, was
+dieses Spiel braucht — die Fixed-Function-Pipeline samt Licht, Nebel, TexEnv, die Matrixstapel, die
+ARB-Assemblerprogramme (über einen eigenen Konverter nach GLSL), GLSL 1.10/1.20 (über `shaderconv.c`) und
+komprimierte Texturen (S3TC/DXT wird selbst entpackt).
 
-Der Zustandsfilter (`gl/cache.c`) und die Warteschlange (`gl/thread.c`) sind derselbe Code wie auf der Switch;
-auf Android laufen sie gegen GLES statt gegen Desktop-GL.
+Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
+
+- **statisch, ohne eigenen Loader und ohne eigenes EGL.** Kontext und Oberfläche gehören weiter
+  `gl/egl_android.c`: die Activity gibt ein Fenster, es verschwindet und kommt wieder, der Puffer wird vom
+  Compositor skaliert. gl4es bekommt die GLES-Einstiegspunkte von uns
+  (`set_getprocaddress(eglGetProcAddress)`) und die Größe des Puffers über `set_getmainfbsize()`
+  — die Zeichenfläche (`RES`), nicht das Fenster, denn auf dem Telefon sind das zwei verschiedene
+  Größen. Um den Bildwechsel herum ruft `window.c` `gl4es_pre_swap()`/`gl4es_post_swap()`; nur damit
+  funktioniert der Schalter `LIBGL_FB`, bei dem gl4es einen eigenen Puffer hält und ihn selbst
+  auf den Bildschirm kopiert.
+- **gestartet wird es erst, wenn ein Kontext current ist** (`android_gl4es_init()`, aufgerufen aus
+  `make_current()` in `gl/real.c`), weil gl4es beim Start den Treiber abfragt. Die Namen, die das Spiel
+  beim Laden auflöst, beantwortet vorher schon die statische Tabelle von gl4es.
+- **`gl_address()` fragt gl4es zuerst**, dann den Treiber. Was gl4es nicht kennt (reines GLES 3.0 wie
+  `glBlitFramebuffer`), kommt unverändert vom Treiber — es geht also nichts verloren, was vorher ging.
+
+Die eigene Übersetzung (`gl/glsl120_es300.c` GLSL 1.20 → ES 3.00, `gl/arbprog.c` ARB → GLSL ES, `gl/compat.c`
+Matrixstapel/Alpha-Test/Puffer) bleibt im Baum und ist der **Rückfallweg**: `GL4ES=0` in der Umgebung schaltet
+sie wieder nach vorne, ohne Neubau. Beide Wege werden gebaut; die Entscheidung fällt beim Start
+(`gl4es_glue.c`).
+
+Was in beiden Fällen gleich bleibt: der Zustandsfilter (`gl/cache.c`, spart ca. 11.400 von 29.000 Aufrufen je
+Bild) und die Warteschlange (`gl/thread.c`) — derselbe Code wie auf der Switch, nur gegen GLES statt gegen
+Desktop-GL.
+
+### Schalter, die man auf dem Telefon ausprobieren kann
+
+Neben den Einstellungen im Launcher liest `platform_start()` die Datei **`gl_env.txt`** im Spielordner
+(`Android/data/dev.brutal.recomp/files/game/gl_env.txt`), eine `NAME=WERT`-Zeile je Schalter. Damit lässt sich
+alles ausprobieren, ohne neu zu bauen:
+
+    GL4ES=0            # die eingebaute Übersetzung statt gl4es
+    NOFLUSH=1          # glFlush nicht weiterreichen (auf der Switch war das 15 FPS langsamer!)
+    RES=960x540        # kleinere Zeichenfläche, unabhängig von der Einstellung
+    STATS=1 GLCACHE=0 GLTIME=1
+    FPS=1
+
+    LIBGL_FB=1         # gl4es hält einen eigenen Puffer und kopiert ihn selbst auf den Bildschirm
+    LIBGL_FB=2         # dasselbe über ein FBO (der Standardweg von gl4es auf dem PC)
+    LIBGL_NOBANNER=1   # das gl4es-Startprotokoll abschalten
+    LIBGL_SHRINK=2     # Texturen über 512 Pixel halbieren (Speicher, Bandbreite, Ladezeit)
+    LIBGL_USEVBO=1     # die Vertex-Array-Emulation über Puffer laufen lassen (Standard)
+    LIBGL_VERTEXFOG=1  # Nebel je Vertex statt je Pixel
+    LIBGL_FPS=1        # gl4es zählt selbst mit (zusätzlich zum Launcher-Zähler)
+    LIBGL_SILENTSTUB=0 # die Namen mitschreiben, die gl4es nicht kennt
+
+Die erste Gruppe sind unsere Schalter, die zweite die von gl4es (`LIBGL_*`); es gibt dort noch ein paar
+Dutzend mehr (siehe `USAGE.md` im gl4es-Verzeichnis). `LIBGL_FB` ist der interessanteste: der Standard ist
+`0` (direkt in die Oberfläche, die das Android-Fenster ist), und ob ein eigener Puffer auf einem bestimmten
+Telefon schneller ist, muss man messen — deshalb steht er hier.
+
+Die Datei wird **nach** den Einstellungen des Launchers gelesen: eine Zeile dort hat Vorrang vor dem
+Schalter in der Oberfläche. Genau dafür ist sie da. Jede Zeile landet im Log (`env: LIBGL_FB=2`), damit man
+später weiß, was gesetzt war. Nach einer Änderung die App neu starten.
+
+### Was noch von uns ist
+
+Der Zustandsfilter und die Warteschlange (oben), die EGL-Oberfläche samt Neuanlage nach Home/Display aus, die
+Puffer-Geometrie (Bildgröße ≠ Fenstergröße), die Fehlerberichterstattung (`gl: error … after …`), und alles,
+was kein GL ist: Ton, Eingabe, Threads, JNI.
 
 **Bildgröße.** Das Spiel zeichnet bei `RES` (z. B. 1600x720), nicht in der Größe des Fensters. Der Puffer wird
 per `ANativeWindow_setBuffersGeometry` auf diese Größe gesetzt, der Compositor zieht ihn über die Ansicht —
@@ -116,9 +171,8 @@ also keine Voraussetzung für die Richtigkeit — und es ist ohnehin keine Hürd
 jedes Gerät mit GLES 3.0 kann es.
 
 Was tatsächlich vorkommen kann, ist S3TC/DXT (`0x83F0–0x83F3`, `0x86B0–0x86B3`): die Formate, die das Spiel
-für Desktop-GL kennt. `gl/formats.c` dekodiert sie nach RGBA8 und schreibt eine Zeile ins Log; andere
-komprimierte Formate werden als nicht unterstützt gemeldet, statt als schwarze Textur zu enden. Ein
-ETC2-Kompressionsschritt beim Laden wäre eine mögliche spätere Optimierung (weniger Bandbreite, weniger
+für Desktop-GL kennt. Mit gl4es entpackt gl4es selbst (`decompress.c`); im Rückfallweg tut es `gl/formats.c`.
+Ein ETC2-Kompressionsschritt beim Laden wäre eine mögliche spätere Optimierung (weniger Bandbreite, weniger
 Speicher), aber er ändert nichts an der Bildrate: das Spiel wartet nicht auf Texturen.
 
 ## Steuerung
@@ -145,6 +199,10 @@ Aussetzer werden gezählt und im Zehn-Sekunden-Bericht gemeldet (`android_audio_
 ## Was noch offen ist
 
 - **Bauen und messen auf echter Hardware** — der nächste Schritt, und der einzige, der wirklich fehlt.
+- gl4es läuft auf einem Telefon noch gegen keinen echten Treiber: die Startreihenfolge und die Namen sind
+  geprüft, das Zeichnen nicht. Wenn etwas nicht stimmt, ist `GL4ES=0` der erste Gegentest (dann zeichnet
+  die eingebaute Übersetzung), und `LIBGL_NOBANNER=0` plus `adb logcat -s brutal-gl4es LIBGL` zeigt, was
+  gl4es vom Treiber sieht.
 - Videos ohne Ton, kein Online-Mehrspieler: dieselben Lücken wie auf der Switch (Steam fehlt).
 - Der Pause-Knopf schickt dem Spiel „Start“, weil das Spiel seinen eigenen Pausenmenü-Zustand besitzt; ein
   echtes Anhalten des Spielthreads gibt es nicht.

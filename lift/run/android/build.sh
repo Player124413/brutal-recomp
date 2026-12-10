@@ -5,6 +5,8 @@
 #   2. the syntax check         (needs nothing but a host compiler; catches what
 #                                would otherwise only show up in a Gradle build)
 #   3. the unit tests           (the translators and the format policy, 61 checks)
+#   3a. gl4es                   (built for the host, the glue run against a fake
+#                                driver: names, the GL4ES=0 switch, the init order)
 #   3b. the Kotlin type check   (needs kotlinc; the app against stubs of the API)
 #   4. Gradle                   (needs the SDK, the NDK and a JDK)
 #
@@ -39,7 +41,10 @@ sh lift/run/android/test/check_syntax.sh
 step "translator and format tests"
 sh lift/run/android/test/run_tests.sh
 
-step "Kotlin type check (skipped without kotlinc)"
+step "gl4es: build it for the host and run the glue against a pretend driver"
+sh lift/run/android/test/check_gl4es.sh
+
+step "Kotlin type check (if a kotlinc is at hand)"
 if command -v kotlinc >/dev/null 2>&1 || [ -n "$KOTLINC" ]; then
     sh app/tools/check_kotlin.sh
 else

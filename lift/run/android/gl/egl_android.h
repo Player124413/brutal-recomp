@@ -11,7 +11,8 @@
 
 /* UI thread: a new window (takes its own reference) or none at all. */
 int android_egl_set_window(ANativeWindow *window); /* returns the size through the next two */
-void android_window_size(int *w, int *h);
+void android_window_size(int *w, int *h);      /* the window, as the compositor sees it */
+void android_window_draw_size(int *w, int *h); /* the buffer the game draws into (RES) */
 int android_window_rate(void); /* Hz if the compositor told us, else 0 */
 void android_window_set_rate(int hz);
 
