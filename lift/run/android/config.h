@@ -16,9 +16,13 @@ typedef struct {
     int display_w, display_h; /* the window in pixels */
     int refresh;         /* Hz of the display */
 
+    /* the graphics settings of the launcher, as "NAME=VALUE;NAME=VALUE": everything
+       that is a switch of gl4es or of the GL layer rather than a field above. Read
+       by platform.c (env.c parses it); gl_env.txt in the game folder wins over it. */
+    char switches[1024];
+
     /* behaviour */
     int gl_thread;       /* run the GL calls on their own thread (default 1) */
-    int no_flush;        /* glFlush does nothing (default 0: it cost 15 FPS on the Switch) */
     int fps_overlay;     /* the frames per second on screen (default 0) */
     int vsync;           /* swap interval (default 1) */
     int stats;           /* the ten second report in the log (default 1) */

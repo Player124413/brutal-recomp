@@ -30,6 +30,7 @@ object NativeGame {
         vsync: Boolean,
         stats: Boolean,
         fps: Boolean,
+        switches: String,
     )
 
     private external fun start(): Boolean
@@ -88,6 +89,7 @@ object NativeGame {
             vsync = settings.vsync,
             stats = settings.stats,
             fps = settings.fps,
+            switches = settings.switches(),
         )
     }
 

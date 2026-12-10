@@ -37,4 +37,31 @@
     <string name="fps_format">FPS %1$d</string>
     <string name="data_section">Данные игры</string>
     <string name="device_line">%1$s · %2$d ядер · до %3$.1f ГГц · %4$d МБ ОЗУ · класс %5$s</string>
+
+    <string name="graphics_section">Графика</string>
+    <string name="graphics_hint">Действует со следующего запуска. По умолчанию всё так, как задумано; остальное стоит пробовать, если игра тормозит или картинка ломается.</string>
+    <string name="translator">Переводчик GL</string>
+    <string name="translator_hint">gl4es понимает эту игру лучше; встроенный переводчик — запасной</string>
+    <string name="translator_gl4es">gl4es</string>
+    <string name="translator_builtin">встроенный</string>
+    <string name="frame_buffer">Буфер кадра</string>
+    <string name="frame_buffer_hint">свой буфер на некоторых драйверах быстрее, на других медленнее</string>
+    <string name="frame_buffer_default">по умолчанию</string>
+    <string name="frame_buffer_buffer">свой буфер</string>
+    <string name="frame_buffer_fbo">свой буфер + FBO</string>
+    <string name="texture_size">Качество текстур</string>
+    <string name="texture_size_hint">меньше памяти и нагрузки на шину, вид грубее; помогает на слабых телефонах</string>
+    <string name="texture_size_full">полное</string>
+    <string name="texture_size_half">вдвое выше 512</string>
+    <string name="texture_size_small">не больше 256</string>
+    <string name="vertex_fog">Туман по вершинам</string>
+    <string name="vertex_fog_hint">дешевле, но туман крупнее</string>
+    <string name="vertex_buffers">Вершинные буферы</string>
+    <string name="vertex_buffers_hint">выключить, если пропадает геометрия</string>
+    <string name="state_cache">Кэш состояний GL</string>
+    <string name="state_cache_hint">без причины не выключать: он экономит 11 400 вызовов из 29 000 за кадр</string>
+    <string name="gl_errors">Проверять ошибки GL</string>
+    <string name="gl_errors_hint">выключить можно только ради скорости: ошибки пропадут</string>
+    <string name="no_flush">Пропускать glFlush</string>
+    <string name="no_flush_hint">на Switch было на 15 FPS медленнее</string>
 </resources>

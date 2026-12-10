@@ -82,10 +82,14 @@ class LauncherActivity : Activity() {
 
         column.addView(section(getString(R.string.settings)))
         column.addView(resolutionRow(), spaced())
-        column.addView(switchRow(getString(R.string.gl_thread), settings.glThread) { settings.glThread = it })
-        column.addView(switchRow(getString(R.string.vsync), settings.vsync) { settings.vsync = it })
-        column.addView(switchRow(getString(R.string.stats), settings.stats) { settings.stats = it })
-        column.addView(switchRow(getString(R.string.fps), settings.fps) { settings.fps = it })
+        column.addView(switchRow(getString(R.string.gl_thread), null, settings.glThread) { settings.glThread = it })
+        column.addView(switchRow(getString(R.string.vsync), null, settings.vsync) { settings.vsync = it })
+        column.addView(switchRow(getString(R.string.stats), null, settings.stats) { settings.stats = it })
+        column.addView(switchRow(getString(R.string.fps), null, settings.fps) { settings.fps = it })
+
+        column.addView(section(getString(R.string.graphics_section)))
+        column.addView(text(getString(R.string.graphics_hint), 13f, 0xFF9A9088.toInt()))
+        graphicsRows(column)
 
         val log = Button(this)
         log.text = getString(R.string.show_log)
@@ -163,35 +167,133 @@ class LauncherActivity : Activity() {
 
     // ------------------------------------------------------------ the widgets
 
-    private fun resolutionRow(): LinearLayout {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(text(getString(R.string.resolution), 16f, 0xFFEDE6DE.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
-        val spinner = Spinner(this)
-        val labels = Settings.resolutions.map {
-            if (it == Settings.RES_AUTO) getString(R.string.resolution_auto) else it.substringAfter('x') + "p"
+    /**
+     * Everything that ends up as a gl4es or GL-layer switch (Settings.switches(), and
+     * from there env.c). The defaults are the ones the port was measured with; the rest
+     * is there to try when a particular driver is slow or draws wrong.
+     */
+    private fun graphicsRows(column: LinearLayout) {
+        column.addView(
+            choiceRow(
+                getString(R.string.translator), getString(R.string.translator_hint),
+                Settings.translators.map { translatorLabel(it) },
+                Settings.translators.indexOf(settings.translator),
+            ) { i -> settings.translator = Settings.translators[i] },
+            spaced(),
+        )
+        column.addView(
+            choiceRow(
+                getString(R.string.frame_buffer), getString(R.string.frame_buffer_hint),
+                Settings.frameBuffers.map { frameBufferLabel(it) },
+                Settings.frameBuffers.indexOf(settings.frameBuffer),
+            ) { i -> settings.frameBuffer = Settings.frameBuffers[i] },
+        )
+        column.addView(
+            choiceRow(
+                getString(R.string.texture_size), getString(R.string.texture_size_hint),
+                Settings.textureSizes.map { textureSizeLabel(it) },
+                Settings.textureSizes.indexOf(settings.textureSize),
+            ) { i -> settings.textureSize = Settings.textureSizes[i] },
+        )
+        column.addView(
+            switchRow(getString(R.string.vertex_fog), getString(R.string.vertex_fog_hint), settings.vertexFog) {
+                settings.vertexFog = it
+            },
+        )
+        column.addView(
+            switchRow(getString(R.string.vertex_buffers), getString(R.string.vertex_buffers_hint), settings.vertexBuffers) {
+                settings.vertexBuffers = it
+            },
+        )
+        column.addView(
+            switchRow(getString(R.string.state_cache), getString(R.string.state_cache_hint), settings.stateCache) {
+                settings.stateCache = it
+            },
+        )
+        column.addView(
+            switchRow(getString(R.string.gl_errors), getString(R.string.gl_errors_hint), settings.glErrors) {
+                settings.glErrors = it
+            },
+        )
+        column.addView(
+            switchRow(getString(R.string.no_flush), getString(R.string.no_flush_hint), settings.noFlush) {
+                settings.noFlush = it
+            },
+        )
+    }
+
+    private fun translatorLabel(id: String) =
+        if (id == Settings.GL_BUILTIN) getString(R.string.translator_builtin) else getString(R.string.translator_gl4es)
+
+    private fun frameBufferLabel(id: String) = when (id) {
+        Settings.FB_BUFFER -> getString(R.string.frame_buffer_buffer)
+        Settings.FB_FBO -> getString(R.string.frame_buffer_fbo)
+        else -> getString(R.string.frame_buffer_default)
+    }
+
+    private fun textureSizeLabel(id: String) = when (id) {
+        Settings.TEX_HALF -> getString(R.string.texture_size_half)
+        Settings.TEX_SMALL -> getString(R.string.texture_size_small)
+        else -> getString(R.string.texture_size_full)
+    }
+
+    /**
+     * A label (and a one-line explanation under it) with the control on the right.
+     * The explanation is what makes the graphics section usable without a manual:
+     * "turn off if geometry disappears" says more than "Vertex buffers".
+     */
+    private fun settingRow(label: String, hint: String?, control: View): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(text(label, 16f, 0xFFEDE6DE.toInt()))
+        if (!hint.isNullOrEmpty()) texts.addView(text(hint, 12f, 0xFF9A9088.toInt()))
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(control)
+        return row
+    }
+
+    private fun switchRow(
+        label: String,
+        hint: String?,
+        checked: Boolean,
+        onChange: (Boolean) -> Unit,
+    ): LinearLayout {
+        val toggle = Switch(this)
+        toggle.isChecked = checked
+        toggle.setOnCheckedChangeListener { _, value -> onChange(value) }
+        return settingRow(label, hint, toggle)
+    }
+
+    private fun choiceRow(
+        label: String,
+        hint: String?,
+        labels: List<String>,
+        selected: Int,
+        onChange: (Int) -> Unit,
+    ): LinearLayout {
+        val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        spinner.setSelection(Settings.resolutions.indexOf(settings.resolution).coerceAtLeast(0))
+        spinner.setSelection(selected.coerceAtLeast(0))
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                settings.resolution = Settings.resolutions[position]
+                onChange(position)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        row.addView(spinner)
-        return row
+        return settingRow(label, hint, spinner)
     }
 
-    private fun switchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(text(label, 16f, 0xFFEDE6DE.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
-        val toggle = Switch(this)
-        toggle.isChecked = checked
-        toggle.setOnCheckedChangeListener { _, value -> onChange(value) }
-        row.addView(toggle)
-        return row
-    }
+    private fun resolutionRow(): LinearLayout = choiceRow(
+        getString(R.string.resolution), null,
+        Settings.resolutions.map {
+            if (it == Settings.RES_AUTO) getString(R.string.resolution_auto) else it.substringAfter('x') + "p"
+        },
+        Settings.resolutions.indexOf(settings.resolution),
+    ) { i -> settings.resolution = Settings.resolutions[i] }
 
     private fun title(text: String, size: Float) = TextView(this).apply {
         this.text = text

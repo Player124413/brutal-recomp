@@ -40,7 +40,8 @@ status=0
 for f in lift/run/android/gl/glsl120_es300.c lift/run/android/gl/arbprog.c \
          lift/run/android/gl/formats.c lift/run/android/gl/compat.c lift/run/android/gl/egl_android.c \
          lift/run/android/input.c lift/run/android/platform.c lift/run/android/audio.c \
-         lift/run/android/window.c lift/run/android/gl4es_glue.c lift/run/android/jni.c; do
+         lift/run/android/window.c lift/run/android/gl4es_glue.c lift/run/android/jni.c \
+         lift/run/android/env.c; do
     printf '%-46s' "$f"
     if $CC $flags "$f" 2> "$out/$(basename "$f").log"; then
         echo ok
@@ -97,6 +98,17 @@ if [ -s build/android/wrappers/wrappers.c ]; then
         status=1
         sed -n 1,12p "$out/wrappers.c.log"
     fi
+fi
+
+# the JNI edge: every argument list in jni.c has to match NativeGame.kt, which
+# nothing else can check (a mismatch is an UnsatisfiedLinkError on the phone)
+printf '%-46s' "the JNI edge (NativeGame.kt against jni.c)"
+if python3 -P lift/run/android/test/check_jni.py > build/android-check/jni.log 2>&1; then
+    echo ok
+else
+    echo FAILED
+    status=1
+    sed -n 1,24p build/android-check/jni.log
 fi
 
 exit $status

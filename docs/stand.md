@@ -32,6 +32,13 @@ heraus, dass gl4es die ARB-Programm-Einstiegspunkte erst nach der Treibererkennu
 beides fest. Außerdem: `gl_env.txt` im Spielordner setzt `LIBGL_*`, `GL4ES`, `NOFLUSH`, `RES` und andere
 Schalter ohne Neubau.
 
+Nachtrag dazu: der Launcher hat jetzt einen Abschnitt **Grafik** — Übersetzer, Puffer (`LIBGL_FB`),
+Texturgröße (`LIBGL_SHRINK`), Nebel je Vertex, Vertex-Puffer, Zustandsfilter, GL-Fehler, glFlush. Der
+Launcher schickt sie als `NAME=WERT`-Text über JNI, `platform.c` setzt daraus die Umgebung, und `env.c`
+ist der gemeinsame Parser für diesen Text und für `gl_env.txt` (das weiterhin gewinnt). Der Parser hat
+einen eigenen Test (`test/env_check.c`, 17 Fälle), weil ein `\r` aus einer Windows-Datei sonst still im
+Wert landet.
+
 Offen: das APK bauen und auf Geräten messen. Ohne Messung keine Aussage zu 60 fps — die Rechnung aus den
 PC-Werten (7,4 ms CPU je Bild) lässt 60 fps nur auf schnellen Geräten erwarten.
 

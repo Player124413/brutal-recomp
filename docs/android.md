@@ -5,10 +5,12 @@ Der Android-Port ist dieselbe hochgezogene Spielversion wie auf der Switch und u
 (`lift/run/android/`) und eine App (`app/`) mit Launcher, berührbarem Pad und einem Editor dafür.
 
 **Stand.** Der ganze native Teil ist geschrieben und lässt sich auf dem Entwicklungsrechner prüfen
-(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien, 61 Einheitentests,
-gl4es für den Host gebaut und die Klebeschicht gegen einen nachgebildeten Treiber ausgeführt — Namen,
-`GL4ES=0`, Startreihenfolge). Der Kotlin-Teil der App wird gegen Nachbildungen der Android-Schnittstelle
-übersetzt (`app/tools/check_kotlin.sh`, braucht `kotlinc`): 0 Fehler. Ein echtes Gerät hat bisher niemand
+(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien — samt der
+Argumentlisten der JNI-Funktionen gegen `NativeGame.kt`, was sonst erst auf dem Telefon als
+`UnsatisfiedLinkError` auffällt —, 61 Einheitentests der Übersetzer, 17 des `NAME=WERT`-Parsers, gl4es für
+den Host gebaut und die Klebeschicht gegen einen nachgebildeten Treiber ausgeführt — Namen, `GL4ES=0`,
+Startreihenfolge). Der Kotlin-Teil der App wird gegen Nachbildungen der Android-Schnittstelle übersetzt
+(`app/tools/check_kotlin.sh`, braucht `kotlinc`): 0 Fehler. Ein echtes Gerät hat bisher niemand
 angefasst, und ein echtes GLES hat gl4es hier auch noch nicht gesehen — das ist der nächste Schritt.
 Ein APK wurde hier **nicht** gebaut und das Spiel auf keinem Telefon gestartet — in dieser Umgebung gibt es
 kein NDK, kein SDK und kein JDK. Was fehlt, ist ein Rechner mit Android Studio, nicht Code. Die folgenden
@@ -86,11 +88,34 @@ Was in beiden Fällen gleich bleibt: der Zustandsfilter (`gl/cache.c`, spart ca.
 Bild) und die Warteschlange (`gl/thread.c`) — derselbe Code wie auf der Switch, nur gegen GLES statt gegen
 Desktop-GL.
 
+### Grafik-Einstellungen im Launcher
+
+Was man ohne Datei und ohne Neubau umstellen kann, steht im Launcher unter **Grafik**. Die Voreinstellungen
+sind die, mit denen der Port gemessen wurde; alles andere ist ein „probier das, wenn es auf diesem Treiber
+langsam ist oder falsch aussieht“ und keine Voraussetzung:
+
+| Einstellung | Schalter | was es tut |
+|---|---|---|
+| Übersetzer | `GL4ES=0` | gl4es oder die eingebaute Übersetzung davor |
+| Puffer | `LIBGL_FB=1`, `=2` | gl4es zeichnet in einen eigenen Puffer (mit oder ohne FBO) und kopiert ihn selbst auf den Bildschirm; auf manchen Treibern schneller, auf anderen langsamer |
+| Texturgröße | `LIBGL_SHRINK=2`, `=5` | Texturen über 512 halbieren oder auf 256 begrenzen: weniger Speicher, weniger Bandbreite, Ladezeit, gröberes Bild |
+| Nebel je Vertex | `LIBGL_VERTEXFOG=1` | billiger als je Pixel, gröber |
+| Vertex-Puffer | `LIBGL_USEVBO=0` | Rückfall für Treiber, denen mit Puffern Geometrie verloren geht |
+| Zustandsfilter | `GLCACHE=0` | schaltet den Filter in `gl/cache.c` ab, der 11.400 von 29.000 Aufrufen je Bild spart — nur zum Fehlersuchen |
+| GL-Fehler prüfen | `LIBGL_NOERROR=1` | `glGetError()` sagt immer „kein Fehler“, ohne den Treiber zu fragen |
+| glFlush überspringen | `NOFLUSH=1` | auf der Switch 15 FPS langsamer, also nur zum Ausprobieren |
+
+Der Launcher schickt diese Einstellungen als `NAME=WERT`-Text über JNI (`configure`, `android_config.switches`),
+`platform.c` setzt daraus die Umgebung, und `env.c` ist der Parser für beide Wege. Nur was vom Standard
+abweicht, wird überhaupt gesendet — das Log bleibt lesbar. Die Auflösung, der GL-Thread, Vsync und der
+FPS-Zähler haben eigene Felder, weil sie auch eigene Wege im Laufzeitsystem haben.
+
 ### Schalter, die man auf dem Telefon ausprobieren kann
 
-Neben den Einstellungen im Launcher liest `platform_start()` die Datei **`gl_env.txt`** im Spielordner
-(`Android/data/dev.brutal.recomp/files/game/gl_env.txt`), eine `NAME=WERT`-Zeile je Schalter. Damit lässt sich
-alles ausprobieren, ohne neu zu bauen:
+Für alles, was der Launcher nicht zeigt — und für alles, was man schnell wieder vergessen will — liest
+`platform_start()` die Datei **`gl_env.txt`** im Spielordner
+(`Android/data/dev.brutal.recomp/files/game/gl_env.txt`), eine `NAME=WERT`-Zeile je Schalter. Sie wird nach
+den Einstellungen des Launchers gelesen, gewinnt also gegen sie:
 
     GL4ES=0            # die eingebaute Übersetzung statt gl4es
     NOFLUSH=1          # glFlush nicht weiterreichen (auf der Switch war das 15 FPS langsamer!)
@@ -112,9 +137,12 @@ Dutzend mehr (siehe `USAGE.md` im gl4es-Verzeichnis). `LIBGL_FB` ist der interes
 `0` (direkt in die Oberfläche, die das Android-Fenster ist), und ob ein eigener Puffer auf einem bestimmten
 Telefon schneller ist, muss man messen — deshalb steht er hier.
 
-Die Datei wird **nach** den Einstellungen des Launchers gelesen: eine Zeile dort hat Vorrang vor dem
-Schalter in der Oberfläche. Genau dafür ist sie da. Jede Zeile landet im Log (`env: LIBGL_FB=2`), damit man
-später weiß, was gesetzt war. Nach einer Änderung die App neu starten.
+Jede Zeile, die angenommen wird, landet im Log (`env: LIBGL_FB=2`), damit man später weiß, was gesetzt war;
+eine Zeile ohne `=`, eine mit einem zweiten `=` (zwei Schalter in einer Zeile) oder eine, die mit `#`
+anfängt, wird übergangen. Der Parser (`env.c`) hat seinen eigenen Test auf dem Entwicklungsrechner
+(`test/env_check.c`, 17 Fälle: Semikolon und Zeilenumbruch als Trenner, `
+` von Windows, Kommentare,
+Leerzeichen um das `=`). Nach einer Änderung die App neu starten.
 
 ### Was noch von uns ist
 
@@ -160,8 +188,13 @@ Auflösung (Füllrate/Wärme) oder ein schnelleres Gerät. Der Zähler im Launch
 dieselbe Zahl im Bild.
 
 Einstellungen, die der Launcher kennt (in `Settings.kt`, gespeichert in SharedPreferences): Auflösung,
-GL-Thread, VSync, Bericht, FPS-Zähler. Mehr braucht es nicht, und jede davon ist ein bekannter Schalter aus
-`docs/stand.md`.
+GL-Thread, VSync, Bericht, FPS-Zähler — und seit dem Grafik-Abschnitt der Übersetzer, der Puffer, die
+Texturgröße und fünf Schalter der GL-Schicht (oben beschrieben). Die drei, mit denen man bei zu wenigen
+Bildern anfangen sollte, sind in dieser Reihenfolge: **Texturgröße** (spart Bandbreite und Wärme, kostet
+Bildschärfe), **Puffer** (auf manchen Treibern ein zweistelliger Prozentwert, auf anderen ein Rückschritt —
+ausprobieren, nicht raten) und **Nebel je Vertex** (billiger, fällt beim Spiel kaum auf). Der Rest ist
+entweder Fehlersuche (Zustandsfilter, glFlush, GL-Fehler) oder Rückfall für kaputte Treiber (Vertex-Puffer,
+der eingebaute Übersetzer).
 
 ## Braucht es ETC2?
 

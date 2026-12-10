@@ -66,6 +66,7 @@ set(ANDROID_SRC
     "${REPO}/lift/run/android/audio.c"
     "${REPO}/lift/run/android/input.c"
     "${REPO}/lift/run/android/jni.c"
+    "${REPO}/lift/run/android/env.c"
     "${REPO}/lift/run/android/gl4es_glue.c"
     "${REPO}/lift/run/android/gl/compat.c"
     "${REPO}/lift/run/android/gl/egl_android.c"

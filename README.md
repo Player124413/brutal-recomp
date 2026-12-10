@@ -18,8 +18,9 @@ Not affiliated with Double Fine Productions, Electronic Arts, GOG or Nintendo.
 - Linux (x86-64): runs into the game, used for debugging and measuring.
 - Switch 1 (Atmosphère homebrew, `.nro`): runs into the first mission with sound at 25 to 30 frames a second in
   handheld mode. Little beyond the first mission has been tried.
-- Android (arm64-v8a, Android 8 and later): the launcher, the touch controls and the whole native layer are
-  written and are checked on the development machine (syntax check, 61 unit tests of the translators, and
+- Android (arm64-v8a, Android 8 and later): the launcher (with a graphics section for the switches that move
+  the frame rate), the touch controls and the whole native layer are written and are checked on the
+  development machine (syntax check, 61 unit tests of the translators, and
   gl4es built for the host with the glue run against a pretend driver); the APK itself has **not** been built
   and the game has not run on a phone yet, because this checkout has no NDK. What is missing is a machine with
   the SDK, not code. `docs/android.md` says what is there and what to expect.

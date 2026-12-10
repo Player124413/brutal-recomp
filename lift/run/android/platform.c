@@ -21,6 +21,7 @@
 #include <unwind.h>
 #include <android/log.h>
 #include "config.h"
+#include "env.h"
 #include "runtime.h"
 
 #define TAG "brutal"
@@ -169,37 +170,39 @@ void platform_thread(int index) {
 }
 
 /* ---- start ---- */
-/* A small door for the switches that are not in the launcher: every line of
-   files/gl_env.txt that looks like NAME=VALUE is put into the environment before
-   the game starts. It is how LIBGL_FB (gl4es), NOFLUSH, GLCACHE or RES are tried
-   on a phone without a rebuild:
+/* Two doors for the switches that are not individual fields in the launcher: the
+   graphics settings of the launcher, which arrive as a "NAME=VALUE;NAME=VALUE"
+   string from jni.c, and gl_env.txt next to the game, which a file manager can
+   write. Both are the same kind of text and both are parsed by env.c, so a switch
+   that is written into the file could also be set by the launcher's own UI — the
+   file simply wins, see platform_start(). */
+static void put_env(const char *name, const char *value, void *arg) {
+    (void)arg;
+    if (setenv(name, value, 1)) return;
+    LOGI("env: %s=%s", name, value);
+}
+static void apply_env_text(const char *text) { android_env_each(text, put_env, 0); }
 
-       adb shell run-as dev.brutal.recomp ...
-       or: Android/data/dev.brutal.recomp/files/gl_env.txt
+/* Android/data/<package>/files/game/gl_env.txt, next to the game:
 
-   The file lives next to the game, so a file manager can write it. */
+       # what the launcher does not show
+       LIBGL_FB=2
+       NOFLUSH=1
+
+   Nothing has to be restarted with a rebuild: stop the game, write the file, start
+   it again. Every line that is applied is logged. */
 static void read_env_file(void) {
     if (!android_config.root[0]) return;
     char path[640];
     snprintf(path, sizeof path, "%s/gl_env.txt", android_config.root);
     FILE *f = fopen(path, "r");
     if (!f) return;
-    char line[256];
-    while (fgets(line, sizeof line, f)) {
-        char *p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == '#' || *p == '\n' || *p == 0) continue;
-        char *eq = strchr(p, '=');
-        if (!eq) continue;
-        *eq = 0;
-        char *value = eq + 1;
-        size_t n = strlen(value);
-        while (n && (value[n - 1] == '\n' || value[n - 1] == '\r' || value[n - 1] == ' ')) value[--n] = 0;
-        if (!*p) continue;
-        setenv(p, value, 1);
-        LOGI("env: %s=%s", p, value);
-    }
+    char text[4096];
+    size_t n = fread(text, 1, sizeof text - 1, f);
     fclose(f);
+    text[n] = 0;
+    LOGI("env: %s", path);
+    apply_env_text(text);
 }
 
 static void redirect_log(void) {
@@ -221,11 +224,13 @@ const char *platform_start(const char *game) {
     if (android_config.root[0] && chdir(android_config.root)) LOGI("chdir %s failed", android_config.root);
     if (android_config.res[0]) setenv("RES", android_config.res, 1);
     setenv("GLTHREAD", android_config.gl_thread ? "1" : "0", 1);
-    if (android_config.no_flush) setenv("NOFLUSH", "1", 1);
     if (android_config.stats) setenv("STATS", "1", 1);
     if (android_config.fps_overlay) setenv("FPS", "1", 1);
     if (android_config.cache[0]) setenv("SHADERCACHE", android_config.cache, 1);
-    read_env_file(); /* last, so that gl_env.txt wins over the launcher's switches */
+    /* the launcher's graphics settings, then the file: within the string the last
+       word on a switch wins, and afterwards the file wins over both */
+    apply_env_text(android_config.switches);
+    read_env_file();
     LOGI("device: %s, %d cores, fastest %ld kHz, %llu MB, tier %d", android_device_name(), android_core_count(),
          android_max_frequency(android_fastest_core()), android_memory_mb(), android_device_tier());
     LOGI("picture: %s in a %dx%d window at %d Hz", android_config.res, android_config.display_w,

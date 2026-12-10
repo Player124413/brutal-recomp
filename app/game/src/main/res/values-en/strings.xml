@@ -37,4 +37,31 @@
     <string name="fps_format">%1$d FPS</string>
     <string name="data_section">Game data</string>
     <string name="device_line">%1$s · %2$d cores · up to %3$.1f GHz · %4$d MB RAM · %5$s tier</string>
+
+    <string name="graphics_section">Graphics</string>
+    <string name="graphics_hint">Applies the next time the game starts. Everything is at its default; the rest is there to try when the game is slow or draws wrong.</string>
+    <string name="translator">GL translator</string>
+    <string name="translator_hint">gl4es knows this game better; the built-in one is the fallback</string>
+    <string name="translator_gl4es">gl4es</string>
+    <string name="translator_builtin">built-in</string>
+    <string name="frame_buffer">Frame buffer</string>
+    <string name="frame_buffer_hint">an own buffer is faster on some drivers and slower on others</string>
+    <string name="frame_buffer_default">default</string>
+    <string name="frame_buffer_buffer">own buffer</string>
+    <string name="frame_buffer_fbo">own buffer + FBO</string>
+    <string name="texture_size">Texture quality</string>
+    <string name="texture_size_hint">less memory and bus traffic, coarser picture; helps on slow phones</string>
+    <string name="texture_size_full">full</string>
+    <string name="texture_size_half">halved above 512</string>
+    <string name="texture_size_small">256 at most</string>
+    <string name="vertex_fog">Fog per vertex</string>
+    <string name="vertex_fog_hint">cheaper, but the fog is coarser</string>
+    <string name="vertex_buffers">Vertex buffers</string>
+    <string name="vertex_buffers_hint">turn off if geometry disappears</string>
+    <string name="state_cache">GL state cache</string>
+    <string name="state_cache_hint">do not turn off without a reason: it saves 11,400 of 29,000 calls per frame</string>
+    <string name="gl_errors">Check GL errors</string>
+    <string name="gl_errors_hint">only turn off for speed: errors disappear</string>
+    <string name="no_flush">Skip glFlush</string>
+    <string name="no_flush_hint">cost 15 FPS on the Switch</string>
 </resources>

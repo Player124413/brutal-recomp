@@ -70,7 +70,7 @@ JNIEXPORT void JNICALL Java_dev_brutal_recomp_NativeGame_configure(JNIEnv *env, 
                                                                   jstring log_path, jstring cache, jint display_w,
                                                                   jint display_h, jint refresh, jstring res,
                                                                   jboolean gl_thread, jboolean vsync, jboolean stats,
-                                                                  jboolean fps) {
+                                                                  jboolean fps, jstring switches) {
     (void)cls;
     const char *s;
     if ((s = (*env)->GetStringUTFChars(env, root, 0))) { snprintf(android_config.root, sizeof android_config.root, "%s", s); (*env)->ReleaseStringUTFChars(env, root, s); }
@@ -81,10 +81,14 @@ JNIEXPORT void JNICALL Java_dev_brutal_recomp_NativeGame_configure(JNIEnv *env, 
     android_config.display_w = display_w;
     android_config.display_h = display_h;
     android_config.refresh = refresh;
+    /* the graphics section of the launcher, as NAME=VALUE pairs: gl4es switches and
+       the GL layer's own (NOFLUSH, GLCACHE), see platform.c and docs/android.md */
+    android_config.switches[0] = 0;
+    if (switches && (s = (*env)->GetStringUTFChars(env, switches, 0))) {
+        snprintf(android_config.switches, sizeof android_config.switches, "%s", s);
+        (*env)->ReleaseStringUTFChars(env, switches, s);
+    }
     android_config.gl_thread = gl_thread;
-    /* NOFLUSH=1 makes glFlush do nothing: on the Switch that cost 15 FPS (28-29 ->
-       13-17, docs/stand.md), so it is left alone here too */
-    android_config.no_flush = 0;
     android_config.vsync = vsync;
     android_config.stats = stats;
     android_config.fps_overlay = fps;
