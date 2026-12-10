@@ -40,8 +40,18 @@ einen eigenen Test (`test/env_check.c`, 17 Fälle), weil ein `\r` aus einer Wind
 Wert landet.
 
 Und eine Werkstatt dafür: `.github/workflows/android.yml` prüft auf einem Runner erst alles, was kein SDK
-braucht (`build.sh check`), und baut dann mit JDK 17, SDK 34, NDK 27 und CMake 3.22.1 wirklich das APK —
-inklusive Kontrolle, dass `libbrutal.so` im APK liegt, EGL/GLES als `NEEDED` hat und gl4es mit drin ist.
+braucht, und baut dann mit JDK 17, SDK 34, NDK 27 und CMake 3.22.1 wirklich das APK — inklusive Kontrolle,
+dass `libbrutal.so` im APK liegt, EGL/GLES als `NEEDED` hat und gl4es mit drin ist. Das ist inzwischen auch
+gelaufen: **grün**, 1,9 MB Artefakt, gut vier Minuten. Damit ist zum ersten Mal ein NDK-Build dieser
+Quellen passiert — die Syntaxprüfung auf dem Entwicklungsrechner hatte vorher nie einen echten Compiler für
+arm64 gesehen.
+
+Der erste Lauf fand drei Sachen, die nur hier grün waren: `check_syntax.sh` holte `EGL/eglext.h` nicht (die
+Datei lag zufällig noch im Baum), `check_gl4es.sh` baute gl4es ohne den Pfad zu den `android/`-Ersatzheadern
+(weil die Objekte aus einer früheren Sitzung schon da waren), und der Syntaxprüfung fehlte `-DANDROID`, weshalb
+`EGLNativeWindowType` als ganze Zahl statt als Zeiger galt — auf gcc 14 ein Fehler. Die Khronos-Header liegen
+jetzt in `lift/run/android/test/khronos`, die Prüfung braucht kein Netz mehr, und sie verschärft sich selbst
+auf die Diagnosen, die gcc 14 zu Fehlern gemacht hat.
 Ohne Spiel im Arbeitsverzeichnis (auf GitHub der Normalfall) schreibt der Workflow eine leere Spieltabelle
 und CMake nimmt das nur mit `-DREQUIRE_GAME=OFF` an: das APK installiert und startet, hat aber keinen
 Spielcode. Mit dem Spielordner auf einem selbst gehosteten Runner ist es das vollständige APK.

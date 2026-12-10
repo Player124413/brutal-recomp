@@ -47,7 +47,8 @@ of the container:
     # app/game/build/outputs/apk/debug/game-debug.apk
 
 `.github/workflows/android.yml` does the same on a runner when there is no SDK here: one job runs the checks
-that need none, the next builds the APK with the NDK and uploads it. Without the game in the workspace that
+that need none, the next builds the APK with the NDK and uploads it (that job has run: the NDK build of this
+tree works, and the artifact is 1.9 MB — the runtime without the game, see the note there). Without the game in the workspace that
 APK has the whole runtime but no lifted game code (the game is not distributable); with the game on a
 self-hosted runner it is the complete thing.
 

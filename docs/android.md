@@ -58,6 +58,16 @@ Die Versionen im Workflow (JDK 17, Gradle 8.7, SDK 34, NDK 27.0.12077973, CMake 
 stehen dort in einem `env`-Block und sind dieselben, die `app/build.gradle.kts` und `game/build.gradle.kts`
 festlegen; ändert sich dort etwas, gehört es hierher mit.
 
+**Gelaufen ist er.** Der erste Lauf war rot, und zwar zu Recht: zwei Host-Prüfungen waren nur grün, weil
+dieser Arbeitsbaum die Header von früheren Sitzungen hatte (`EGL/eglext.h` fehlte in der Sammelliste, und
+dem gl4es-Bau fehlte der Pfad zu den `android/`-Ersatzheadern), und der Syntaxprüfung fehlte `-DANDROID`, so
+dass sie `EGLNativeWindowType` als `khronos_uintptr_t` statt als `struct ANativeWindow *` sah — auf gcc 12
+eine Warnung, auf gcc 14, das der Runner hat, ein Fehler. Alle drei sind behoben (die Header liegen jetzt in
+`test/khronos`, die Prüfung definiert `ANDROID` wie der NDK-Compiler und hat die gcc-14-Verschärfungen
+eingebaut). Danach: **checks grün, APK-Job grün**, 1,9 MB Artefakt `brutal-recomp-debug` — der NDK-Build mit
+CMake, gl4es, JNI und Wrappern läuft also wirklich, zum ersten Mal auf einer Maschine mit NDK. Das APK liegt
+beim Lauf unter „Artifacts“.
+
 Ohne Gradle auf der Kommandozeile: den Ordner `app/` in Android Studio öffnen, es legt den Wrapper und die
 `local.properties` selbst an, und baut mit „Run“. Aufgaben und Varianten:
 
