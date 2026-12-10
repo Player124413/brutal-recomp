@@ -33,6 +33,16 @@ class ContentResolver {
 }
 
 /**
+ * The dialog listeners: `fun interface`, so that the app can pass a lambda to
+ * `AlertDialog.Builder.setNeutralButton(id) { _, _ -> ... }` exactly as it does on the phone.
+ */
+class DialogInterface {
+    fun interface OnClickListener {
+        fun onClick(dialog: DialogInterface?, which: Int)
+    }
+}
+
+/**
  * The clipboard, as much of it as the launcher uses: one piece of text, put there by the
  * log dialog so that a log can be sent without a screenshot.
  */

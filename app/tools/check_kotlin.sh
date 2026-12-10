@@ -33,5 +33,14 @@ open(sys.argv[1] + '/R.kt', 'w').write(src)
 print('%d strings' % len(names))
 PY
 
-"$KOTLINC" game/src/main/java/dev/brutal/recomp/*.kt tools/stubs/*.kt "$out/R.kt" -d "$out/classes"
+# The output goes to a file as well as to the screen: the step log of a workflow run
+# cannot be read back through the API (it lives on blob storage), but a *file* the
+# "what the checks found" step annotates can be, and that is how a type error in the app
+# gets seen without a JDK on the development machine.
+if ! "$KOTLINC" game/src/main/java/dev/brutal/recomp/*.kt tools/stubs/*.kt "$out/R.kt" \
+        -d "$out/classes" >"$out/kotlinc.log" 2>&1; then
+    cat "$out/kotlinc.log" >&2
+    echo "kotlin: FAILED ($out/kotlinc.log)" >&2
+    exit 1
+fi
 echo "kotlin: ok"

@@ -56,6 +56,12 @@ open class ArrayAdapter<T>(ctx: android.content.Context, resource: Int, objects:
 class ScrollView(ctx: android.content.Context) : FrameLayout(ctx)
 
 class Toast {
-    companion object { fun makeText(ctx: android.content.Context, text: CharSequence, duration: Int): Toast = Toast() }
+    companion object {
+        const val LENGTH_SHORT = 0
+        const val LENGTH_LONG = 1
+        /* both forms the app uses: a resource id, and a built string */
+        fun makeText(ctx: android.content.Context, text: Int, duration: Int): Toast = Toast()
+        fun makeText(ctx: android.content.Context, text: CharSequence, duration: Int): Toast = Toast()
+    }
     fun show() {}
 }

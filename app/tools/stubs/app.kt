@@ -32,8 +32,11 @@ class AlertDialog {
     class Builder(ctx: android.content.Context) {
         fun setTitle(id: Int): Builder = this
         fun setView(view: android.view.View): Builder = this
-        fun setPositiveButton(text: Int, listener: Any?): Builder = this
-        fun setNeutralButton(text: Int, listener: Any?): Builder = this
+        /* android.content.DialogInterface.OnClickListener, as on the phone: a two-argument
+           listener, so a lambda in the app is type-checked against it. */
+        fun setPositiveButton(text: Int, listener: android.content.DialogInterface.OnClickListener?): Builder = this
+        fun setNeutralButton(text: Int, listener: android.content.DialogInterface.OnClickListener?): Builder = this
+        fun setNegativeButton(text: Int, listener: android.content.DialogInterface.OnClickListener?): Builder = this
         fun show(): AlertDialog = AlertDialog()
     }
 }

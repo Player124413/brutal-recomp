@@ -133,7 +133,10 @@ jobs:
       - name: what the checks found
         if: failure()
         run: |
-          for f in build/android-check/*.log; do
+          # kotlinc.log is in the same loop: a type error in the app is the one failure
+          # that cannot be reproduced without a JDK, so it has to be readable.
+          for f in build/android-check/*.log build/kotlin-check/kotlinc.log; do
+            [ -f "$f" ] || continue
             [ -s "$f" ] || continue
             echo "== $f"
             head -n 20 "$f"
