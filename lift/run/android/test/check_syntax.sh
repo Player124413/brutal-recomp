@@ -15,12 +15,30 @@ CC=${CC:-gcc}
 # check needs no network. They must not come from lift/run/android/include/, which is
 # on the include path of the real NDK build: an upstream EGL/eglplatform.h there would
 # shadow the NDK's own.
+# -DANDROID is what the NDK compiler defines, and the upstream EGL/eglplatform.h in
+# test/khronos needs it to make EGLNativeWindowType a struct ANativeWindow * (the
+# generic answer is khronos_uintptr_t, and passing a window pointer to that is an error
+# in gcc 14). Same macro, same answer as the phone.
 khronos=lift/run/android/test/khronos
 stub=lift/run/android/test/stub
 out=build/android-check
 mkdir -p "$out"   # the per-file logs go here; the fetcher used to make this by accident
+
+# gcc 14 made a handful of implicit conversions errors instead of warnings, and the
+# runner image has gcc 14 while a development machine may have 12. Asking the older
+# compiler to treat them as errors too means a mistake shows up here and not only in
+# CI; the probe skips whatever this compiler does not know.
+strict=""
+for w in int-conversion implicit-function-declaration incompatible-pointer-types implicit-int \
+         return-mismatch enum-int-mismatch declaration-missing-parameter-type; do
+    if printf 'int f(void) { return 0; }\n' | $CC -std=gnu11 -fsyntax-only -Werror=$w -x c - >/dev/null 2>&1; then
+        strict="$strict -Werror=$w"
+    fi
+done
+echo "the compiler is asked to be strict about:${strict:- nothing it knows by name}"
+
 flags="-std=gnu11 -fsyntax-only -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
-       -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull -DFP_DOUBLE -DLIFTED -DPRM=1
+       -DANDROID -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull -DFP_DOUBLE -DLIFTED -DPRM=1
        -DEGL_NO_X11
        -I$stub -I$khronos -Ilift/run/android/include -Ilift/run/android -Ilift/run/android/gl
        -Ilift/run -Ilift/runtime -Ilift/test -Ibuild/android/wrappers"
@@ -44,7 +62,7 @@ done
 for f in lift/run/*.c; do
     case "$f" in lift/run/posix.c) continue ;; esac
     printf '%-46s' "$f"
-    if $CC -std=gnu11 -fsyntax-only -Wall -Wno-unused-parameter -DANDROID_GL -DGUEST_BASE=0x2000000000ull \
+    if $CC -std=gnu11 $strict -fsyntax-only -Wall -Wno-unused-parameter -DANDROID -DANDROID_GL -DGUEST_BASE=0x2000000000ull \
           -DFP_DOUBLE -DLIFTED -DEGL_NO_X11 -I$stub -I$khronos -Ilift/run/android/include -Ilift/run/android/gl \
           -Ilift/run -Ilift/runtime -Ilift/test -Ibuild/android/wrappers "$f" 2> "$out/$(basename "$f").log"; then
         echo ok
@@ -62,7 +80,7 @@ done
 # the shared graphics layer, as the Android build compiles it
 for f in lift/run/gl/real.c lift/run/gl/cache.c lift/run/gl/thread.c; do
     printf '%-46s' "$f"
-    if $CC -std=gnu11 -fsyntax-only -Wall -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull \
+    if $CC -std=gnu11 $strict -fsyntax-only -Wall -DANDROID -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull \
           -DFP_DOUBLE -DLIFTED -DEGL_NO_X11 -I$stub -I$khronos -Ilift/run/android/include \
           -Ilift/run/android -Ilift/run/android/gl -Ilift/run/gl \
           -Ilift/run -Ilift/runtime -Ilift/test "$f" 2> "$out/$(basename "$f").log"; then
@@ -76,7 +94,7 @@ done
 # the generated GL wrappers, against the desktop headers they are made from
 if [ -s build/android/wrappers/wrappers.c ]; then
     printf '%-46s' "build/android/wrappers/wrappers.c"
-    if $CC -std=gnu11 -fsyntax-only -Wall -Wno-unused-parameter -DANDROID_GL -DGUEST_BASE=0x2000000000ull \
+    if $CC -std=gnu11 $strict -fsyntax-only -Wall -Wno-unused-parameter -DANDROID -DANDROID_GL -DGUEST_BASE=0x2000000000ull \
           -DFP_DOUBLE -DLIFTED -DPRM=1 -DEGL_NO_X11 -I$stub -I$khronos -Ilift/run/android/include \
           -Ilift/run/android -Ilift/run/android/gl -Ilift/run/gl -Ilift/run -Ilift/runtime -Ilift/test \
           build/android/wrappers/wrappers.c 2> "$out/wrappers.c.log"; then
