@@ -18,6 +18,9 @@
    ships its own EGL/GLES headers, and those must not shadow the Android platform's
    ones for the rest of the build. */
 #include "../../../third_party/gl4es/include/gl4esinit.h"
+/* only for the log line below: what gl4es decided it has, which is what decides whether
+   the game's four-target shaders can compile at all (see choose_es_level) */
+#include "../../../third_party/gl4es/src/glx/hardext.h"
 
 static int inited, enabled = -1;
 
@@ -114,6 +117,14 @@ int android_gl4es_init(void) {
     initialize_gl4es();
     inited = 1;
     LOGI("gl4es initialised on the current ES context");
+    /* The one line worth having in a report from a phone: the draw buffer count is the
+       difference between the deferred shaders compiling and "array index out of range". */
+    LOGI("gl4es: told ES %d, draw buffers %d, colour attachments %d, GLSL ES 3.00 %s",
+         hardext.esversion, hardext.maxdrawbuffers, hardext.maxcolorattach,
+         hardext.glsl300es ? "yes" : "no");
+    if (hardext.maxdrawbuffers < 2)
+        LOGI("gl4es: one draw buffer only — the game's four-target shaders will fail with"
+             " \"array index out of range\"; LIBGL_ES is %s", getenv("LIBGL_ES"));
     /* gl4es has its own switches in the environment (LIBGL_*); the ones that
        matter on a phone are in docs/android.md */
     if (getenv("LIBGL_FB")) LOGI("LIBGL_FB=%s", getenv("LIBGL_FB"));

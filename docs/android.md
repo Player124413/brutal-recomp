@@ -201,8 +201,12 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
   Kontexts (`3` für ES 3.x, `2` sonst), wenn es nicht schon gesetzt ist. Im Journal steht dann
   `gl4es: LIBGL_ES=3 (the driver says 'OpenGL ES 3.2 v1.r32p1')`. Ein eigener Wert in `gl_env.txt`
   gewinnt; wenn ein Treiber mit `LIBGL_ES=3` etwas falsch macht, ist `LIBGL_ES=2` der Rückweg.
-  Auf dem Entwicklungsrechner ist davon nur die Abbildung geprüft (`gl4es_es_level()`, in
-  `test/check_gl4es.sh`), nicht das Verhalten eines echten Treibers.
+  Auf dem Entwicklungsrechner ist davon zweierlei geprüft: die Abbildung von `GL_VERSION`
+  (`gl4es_es_level()`) und die Folge in der Übersetzung selbst
+  (`test/gl4es/shaderconv_check.c`: ein Vier-Ziel-Shader bekommt mit vier Puffern die
+  Erweiterung, mit einem nicht). Das Verhalten eines echten Treibers bleibt offen.
+  Beim Start steht im Journal, was gl4es zu wissen glaubt:
+  `gl4es: told ES 3, draw buffers 4, colour attachments 4, GLSL ES 3.00 yes`.
 
 - **`gl_address()` fragt gl4es zuerst**, dann den Treiber. Was gl4es nicht kennt (reines GLES 3.0 wie
   `glBlitFramebuffer`), kommt unverändert vom Treiber — es geht also nichts verloren, was vorher ging.

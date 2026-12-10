@@ -42,3 +42,10 @@ $CC -std=gnu11 -O1 -w -DANDROID -Ilift/run/android/test/khronos -Ilift/run/andro
 
 "$out/gl4es_check"
 "$out/gl4es_check" off
+
+# the conversion itself: the number gl4es holds for the draw buffers decides whether the
+# game's four-target shaders can compile at all (test/gl4es/shaderconv_check.c)
+$CC -std=gnu11 -O1 -w $defs $inc -o "$out/shaderconv_check" \
+    lift/run/android/test/gl4es/shaderconv_check.c lift/run/android/test/gl4es/fake_gles.c \
+    "$out/libgl4es.a" -lm
+"$out/shaderconv_check"

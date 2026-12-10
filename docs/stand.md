@@ -1,5 +1,25 @@
 # Stand (2026-12-10)
 
+## Shader-Fehler, zweiter Blick: es sind die vier Ziele, 2026-12-10 (Telefon)
+
+Das Journal vom Telefon zeigt denselben Fehler viele Male, aber jetzt mit einem Muster:
+**immer genau drei Fehler je Shader** — `0:111`, `0:115`, `0:125`, dann
+`3 compilation errors. No code generated.`, und so weiter für rund sechzig Shader.
+
+Drei ist die Antwort: das Spiel schreibt in vier Ziele (`gl_FragData[0]` bis `[3]`, der
+Deferred-Renderer), der Treiber kennt nur eins, also sind `[1]`, `[2]` und `[3]` zu viel — drei
+Fehler. Die Zahl in der Meldung (`'1'`) ist die Größe des Arrays, nicht der Index.
+
+Nachgewiesen auf dem Entwicklungsrechner statt geraten: `test/gl4es/shaderconv_check.c` schickt
+einen Vier-Ziel-Shader durch `ConvertShader()` mit beiden Profilen. Mit ES 3 und vier Puffern
+hängt gl4es `#extension GL_EXT_draw_buffers : enable` an und lässt `gl_FragData[1..3]` stehen;
+mit „ES 2“ und einem Puffer hängt es nichts an und schickt die Schreiber trotzdem raus — genau
+das, was der Treiber dann ablehnt. Der Test läuft in `check_gl4es.sh` mit.
+
+Dazu eine Zeile im Journal, die beim nächsten Bericht die Frage beantwortet, ohne raten zu
+müssen: `gl4es: told ES 3, draw buffers 4, colour attachments 4, GLSL ES 3.00 yes`, und, falls
+es schiefgeht, `gl4es: one draw buffer only …; LIBGL_ES is …`.
+
 ## Shader-Fehler: gl4es wurde die falsche GLES gesagt, 2026-12-10 (Telefon)
 
 Das Journal vom Telefon zeigt `ERROR: 0:120: '[' : array index out of range '1'` und
