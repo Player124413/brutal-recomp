@@ -24,9 +24,11 @@ name: Android
 # The versions are the ones app/build.gradle.kts and game/build.gradle.kts pin; if
 # they change there, they change here.
 
+# Every branch, not only main: a branch is where an Android change is tried out, and
+# the run is cheap while the game is not in the workspace. concurrency below cancels
+# the older run of a branch when a new commit comes in.
 on:
   push:
-    branches: [main]
     paths: &paths
       - 'app/**'
       - 'lift/**'
