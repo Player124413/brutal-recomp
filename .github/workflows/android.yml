@@ -412,12 +412,17 @@ jobs:
           ls -l "$apk"
           unzip -l "$apk" | grep -E 'lib/|classes.dex' || true
           # the app's own code, as Kotlin compiles to it: a build that quietly dropped
-          # classes (a Gradle task that did not run) would still have a library
-          unzip -p "$apk" classes.dex > /tmp/classes.dex \
-            || { echo "::error::no classes.dex in the APK"; exit 1; }
+          # classes (a Gradle task that did not run) would still leave a library to check
+          rm -f /tmp/classes*.dex
+          dexes=$(unzip -Z1 "$apk" | grep -E '^classes[0-9]*\.dex$' || true)
+          test -n "$dexes" || { echo "::error title=no dex::there is no classes*.dex in the APK"; exit 1; }
+          for entry in $dexes; do
+            unzip -p "$apk" "$entry" > "/tmp/$entry" || { echo "::error::cannot extract $entry"; exit 1; }
+            echo "$entry: $(stat -c %s "/tmp/$entry") bytes, $(strings "/tmp/$entry" | grep -c 'brutal/recomp') names in it"
+          done
           for kls in LauncherActivity GameActivity GameImport; do
-            strings /tmp/classes.dex | grep -q "$kls" \
-              || { echo "::error::$kls is not in classes.dex"; exit 1; }
+            strings /tmp/classes*.dex | grep -q "$kls" \
+              || { echo "::error title=class missing::$kls is not in $dexes"; exit 1; }
           done
           echo "the launcher, the importer and the game activity are in the APK"
 
