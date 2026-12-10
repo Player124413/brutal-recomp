@@ -21,6 +21,7 @@ The "Import game data" button does it for you: pick the folder that has Buddha.b
     <string name="import_stopping">Stopping the copy…</string>
     <string name="import_skipped">already there: %1$d</string>
     <string name="import_failed">not copied: %1$d (%2$s)</string>
+    <string name="import_no_game_seen">No game in that folder. Seen: %1$s. Pick the folder that has Buddha.bin.x86 in it (or the one above it).</string>
     <string name="import_no_game">No game in that folder: it needs Buddha.bin.x86 (and OGL, Data, Linux) in it, or one or two levels down</string>
     <string name="import_no_space">Not enough room: %1$s needed, %2$s free</string>
     <string name="import_from">from: %1$s</string>
@@ -41,6 +42,8 @@ The "Import game data" button does it for you: pick the folder that has Buddha.b
     <string name="stats">Log report (every 10 s)</string>
     <string name="fps">Frames per second</string>
     <string name="show_log">Log</string>
+    <string name="copy_log">Copy log</string>
+    <string name="log_copied">Log copied to the clipboard</string>
     <string name="advanced">Advanced</string>
     <string name="quit">Quit</string>
     <string name="not_now">Not now</string>
@@ -77,4 +80,6 @@ The "Import game data" button does it for you: pick the folder that has Buddha.b
     <string name="gl_errors_hint">only turn off for speed: errors disappear</string>
     <string name="no_flush">Skip glFlush</string>
     <string name="no_flush_hint">cost 15 FPS on the Switch</string>
+    <string name="dump_shaders">Shader sources in the log</string>
+    <string name="dump_shaders_hint">every shader and its translation goes into the log, which gets large; only when a shader does not compile</string>
 </resources>

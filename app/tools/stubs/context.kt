@@ -9,7 +9,11 @@ open class Context {
     fun getString(id: Int, vararg args: Any?): String = throw Error()
     val resources: android.content.res.Resources get() = throw Error()
     val contentResolver: ContentResolver get() = ContentResolver()
-    companion object { const val MODE_PRIVATE = 0 }
+    fun getSystemService(name: String): Any? = null
+    companion object {
+        const val MODE_PRIVATE = 0
+        const val CLIPBOARD_SERVICE = "clipboard"
+    }
 }
 
 /**
@@ -26,4 +30,18 @@ class ContentResolver {
     ): android.database.Cursor? = null
 
     fun openInputStream(uri: android.net.Uri): java.io.InputStream? = null
+}
+
+/**
+ * The clipboard, as much of it as the launcher uses: one piece of text, put there by the
+ * log dialog so that a log can be sent without a screenshot.
+ */
+class ClipData {
+    companion object {
+        fun newPlainText(label: CharSequence?, text: CharSequence?): ClipData = ClipData()
+    }
+}
+
+class ClipboardManager {
+    fun setPrimaryClip(clip: ClipData) {}
 }

@@ -22,6 +22,7 @@
     <string name="import_skipped">уже было: %1$d</string>
     <string name="import_failed">не скопировано: %1$d (%2$s)</string>
     <string name="import_no_game">В этой папке игры нет: нужна папка с Buddha.bin.x86 (и OGL, Data, Linux) — она или на один-два уровня ниже</string>
+    <string name="import_no_game_seen">Игры в этой папке нет. Видно: %1$s. Выберите папку, в которой лежит Buddha.bin.x86 (или папку над ней).</string>
     <string name="import_no_space">Не хватает места: нужно %1$s, свободно %2$s</string>
     <string name="import_from">источник: %1$s</string>
     <string name="device_unknown">Устройство не определено</string>
@@ -41,6 +42,8 @@
     <string name="stats">Отчёт в журнале (раз в 10 с)</string>
     <string name="fps">Счётчик кадров</string>
     <string name="show_log">Журнал</string>
+    <string name="copy_log">Копировать</string>
+    <string name="log_copied">Журнал скопирован в буфер обмена</string>
     <string name="advanced">Дополнительно</string>
     <string name="quit">Выход</string>
     <string name="not_now">Позже</string>
@@ -77,4 +80,6 @@
     <string name="gl_errors_hint">выключить можно только ради скорости: ошибки пропадут</string>
     <string name="no_flush">Пропускать glFlush</string>
     <string name="no_flush_hint">на Switch было на 15 FPS медленнее</string>
+    <string name="dump_shaders">Подробный журнал шейдеров</string>
+    <string name="dump_shaders_hint">в журнал попадут исходники шейдеров и их перевод, местами шестизначные; нужен, только если шейдер не собирается</string>
 </resources>

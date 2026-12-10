@@ -1,5 +1,16 @@
 # Stand (2026-12-10)
 
+## Launcher: Journal kopieren, Import nachgeschärft, 2026-12-10 (Telefon)
+
+- Das Journal-Fenster hat jetzt **„Копировать“**: die letzten 400 Zeilen gehen in die Zwischenablage (mit
+  Bestätigung). Ein Foto vom Dialog verliert die Umbrüche, und genau die braucht man beim Shader-Fehler.
+- Neuer Grafik-Schalter **„Подробный журнал шейдеров“** (`LIBGL_DBGSHADERCONV=15`): gl4es schreibt jeden
+  übersetzten Shader und das Ergebnis ins Journal. Das ist die Antwort auf „array index out of range“ —
+  die Treibermeldung nennt eine Zeile im *übersetzten* Shader, den man ohne den Schalter nie sieht.
+- Der Import vergleicht die Namen ohne Rücksicht auf Groß- und Kleinschreibung und sagt bei „kein Spiel“,
+  was im gewählten Ordner liegt. „Проверить снова“ gibt es nicht (mehr): geprüft wird beim Zurückkommen und
+  nach jedem Import.
+
 ## Android, 2026-12-10
 
 Neu: ein Android-Port (arm64-v8a, ab API 26), siehe `docs/android.md`.

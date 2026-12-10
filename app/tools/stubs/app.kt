@@ -33,6 +33,7 @@ class AlertDialog {
         fun setTitle(id: Int): Builder = this
         fun setView(view: android.view.View): Builder = this
         fun setPositiveButton(text: Int, listener: Any?): Builder = this
+        fun setNeutralButton(text: Int, listener: Any?): Builder = this
         fun show(): AlertDialog = AlertDialog()
     }
 }

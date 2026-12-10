@@ -111,6 +111,15 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("gl_errors", true)
         set(value) = prefs.edit().putBoolean("gl_errors", value).apply()
 
+    /**
+     * gl4es writes every shader it converts, and the conversion's result, into the log
+     * (LIBGL_DBGSHADERCONV): gigabytes of text over a session, and the only way to see
+     * which line a driver rejected. Off unless a shader is the problem.
+     */
+    var dumpShaders: Boolean
+        get() = prefs.getBoolean("dump_shaders", false)
+        set(value) = prefs.edit().putBoolean("dump_shaders", value).apply()
+
     /** glFlush goes to the driver. Leaving it out was 15 FPS slower on the Switch. */
     var noFlush: Boolean
         get() = prefs.getBoolean("no_flush", false)
@@ -138,6 +147,7 @@ class Settings(context: Context) {
         if (!glErrors) pairs.add("LIBGL_NOERROR=1")
         if (!stateCache) pairs.add("GLCACHE=0")
         if (noFlush) pairs.add("NOFLUSH=1")
+        if (dumpShaders) pairs.add("LIBGL_DBGSHADERCONV=15")
         return pairs.joinToString(";")
     }
 

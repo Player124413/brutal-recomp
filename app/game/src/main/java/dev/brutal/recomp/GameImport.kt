@@ -48,6 +48,8 @@ class GameImport(private val context: Context, private val paths: GamePaths) {
         val freeBytes: Long,
         val error: String?,
         val cancelled: Boolean,
+        /** What the picked folder actually holds, when the game was not found there. */
+        val seen: String = "",
     )
 
     @Volatile private var stop = false
@@ -80,7 +82,10 @@ class GameImport(private val context: Context, private val paths: GamePaths) {
     fun run(tree: Uri, onProgress: (Progress) -> Unit): Result {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val gameId = findGame(tree, rootId, 3)
-            ?: return Result(Reason.NOT_FOUND, nameOf(tree, rootId), 0, 0, 0, 0, 0, 0, 0, null, false)
+            ?: return Result(
+                Reason.NOT_FOUND, nameOf(tree, rootId), 0, 0, 0, 0, 0, 0, 0, null, false,
+                seen = children(tree, rootId).take(8).joinToString(", ") { it.name },
+            )
 
         val where = nameOf(tree, gameId)
         val needed = sizeOf(tree, gameId)
@@ -132,11 +137,18 @@ class GameImport(private val context: Context, private val paths: GamePaths) {
         return docId
     }
 
-    /** The folder that holds the game: Buddha.bin.x86, or most of the names it comes with. */
+    /**
+     * The folder that holds the game: Buddha.bin.x86, or most of the names it comes with.
+     *
+     * Names are compared without case: the game ships as Buddha.bin.x86 and OGL, Linux, Data,
+     * but a copy made on Windows (or by a person retyping) can arrive as buddha.bin.x86 and
+     * ogl, and refusing that would be a bad reason to say "there is no game here".
+     */
     private fun findGame(tree: Uri, dirId: String, depth: Int): String? {
         val kids = children(tree, dirId)
-        val names = kids.map { it.name }
-        if (names.contains(markers[0]) || names.count { markers.contains(it) } >= 2) return dirId
+        val names = kids.map { it.name.lowercase() }
+        val wanted = markers.map { it.lowercase() }
+        if (names.contains(wanted[0]) || names.count { wanted.contains(it) } >= 2) return dirId
         if (depth == 0) return null
         for (k in kids) {
             if (!k.dir) continue

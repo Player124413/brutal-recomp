@@ -133,8 +133,28 @@ Dabei gilt:
   Kopie nie wie eine ganze aussieht (dieselbe Methode wie beim Download im Workflow).
 - Der Knopf wird während des Kopierens zur Abbruch-Taste, darunter läuft der Stand mit (Dateien, Größe, die
   aktuelle Datei); danach steht dort, was kopiert, übersprungen und was nicht gegangen ist.
-- „Проверить снова“ / „Check again“ gibt es nicht mehr: der Launcher prüft beim Zurückkommen und nach jedem
+- „Проверить снова“ / „Check again“ gibt es nicht: der Launcher prüft beim Zurückkommen und nach jedem
   Import selbst.
+- Groß- und Kleinschreibung ist egal (`buddha.bin.x86`, `ogl`): eine Kopie, die über Windows oder von Hand
+  entstanden ist, wird genauso erkannt. Findet sich nichts, nennt die Meldung, was im gewählten Ordner
+  tatsächlich liegt, statt nur „kein Spiel“.
+
+Der Knopf ist auch dann da, wenn die Daten schon liegen: ein zweiter Import ergänzt oder ersetzt einzelne
+Dateien und überspringt alles, was schon mit derselben Größe da ist.
+
+## Journal: ansehen und weitergeben
+
+**„Журнал“ / „Log“** im Launcher zeigt die letzten 400 Zeilen von `files/log.txt` — dorthin schreibt die
+Laufzeit alles (`platform.c` legt `stdout` und `stderr` dorthin um, also auch, was gl4es und der Treiber
+sagen). Im Fenster gibt es **„Копировать“ / „Copy log“**: der gezeigte Text geht in die Zwischenablage, mit
+einer kurzen Bestätigung. Ein Foto vom Bildschirm verliert die Zeilenumbrüche und lässt sich nicht
+durchsuchen; der kopierte Text lässt sich in eine Nachricht einfügen.
+
+Wenn ein **Shader** nicht durchgeht, ist die Treibermeldung allein wenig wert: sie nennt eine Zeile im
+*übersetzten* Shader, den man nicht sieht. Dafür gibt es unter **Grafik** den Schalter **„Подробный журнал
+шейдеров“ / „Shader sources in the log“** (`LIBGL_DBGSHADERCONV=15`): gl4es schreibt dann jeden Shader, den
+es übersetzt, und das Ergebnis der Übersetzung ins Journal. Das wird schnell groß — einschalten, die
+problematische Stelle anspielen, ausschalten, Journal kopieren.
 
 Nichts wird entpackt oder umgewandelt; vier Gigabyte Videos und Musik bleiben, wo sie sind. Der zweite
 Speicherort, den man von Apps kennt (`/sdcard/Android/data/...`), braucht ab Android 11 keinen Zugriff auf
@@ -194,6 +214,7 @@ langsam ist oder falsch aussieht“ und keine Voraussetzung:
 | Zustandsfilter | `GLCACHE=0` | schaltet den Filter in `gl/cache.c` ab, der 11.400 von 29.000 Aufrufen je Bild spart — nur zum Fehlersuchen |
 | GL-Fehler prüfen | `LIBGL_NOERROR=1` | `glGetError()` sagt immer „kein Fehler“, ohne den Treiber zu fragen |
 | glFlush überspringen | `NOFLUSH=1` | auf der Switch 15 FPS langsamer, also nur zum Ausprobieren |
+| Shader-Quellen ins Journal | `LIBGL_DBGSHADERCONV=15` | jeder übersetzte Shader und sein Ergebnis landen im Journal; groß, aber die einzige Art zu sehen, welche Zeile ein Treiber abgelehnt hat |
 
 Der Launcher schickt diese Einstellungen als `NAME=WERT`-Text über JNI (`configure`, `android_config.switches`),
 `platform.c` setzt daraus die Umgebung, und `env.c` ist der Parser für beide Wege. Nur was vom Standard

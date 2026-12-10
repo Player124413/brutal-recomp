@@ -2,6 +2,8 @@ package dev.brutal.recomp
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -18,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 
 /**
  * The launcher: whether the game data is there, what the phone is, and the handful
@@ -160,18 +163,33 @@ class LauncherActivity : Activity() {
         startActivity(Intent(this, GameActivity::class.java))
     }
 
+    /**
+     * The end of files/log.txt, and a way to get it out of the phone.
+     *
+     * The log is what says why a shader did not compile or which switch to turn: a photo
+     * of a dialog loses the wrapping and cannot be searched, so the whole tail goes to the
+     * clipboard in one tap. (The file itself is files/log.txt in the app's private folder;
+     * the log is also USB-reachable through Android/data/dev.brutal.recomp/files/.)
+     */
     private fun showLog() {
-        val tail = paths.logTail(400)
+        val tail = paths.logTail(LOG_LINES).ifEmpty { "—" }
         val dialog = AlertDialog.Builder(this)
         dialog.setTitle(R.string.show_log)
         val view = TextView(this)
-        view.text = tail.ifEmpty { "—" }
+        view.text = tail
         view.textSize = 11f
         view.setPadding(dp(16), dp(16), dp(16), dp(16))
         view.movementMethod = ScrollingMovementMethod()
         dialog.setView(view)
+        dialog.setNeutralButton(R.string.copy_log) { _, _ -> copyLog(tail) }
         dialog.setPositiveButton(android.R.string.ok, null)
         dialog.show()
+    }
+
+    private fun copyLog(text: String) {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.show_log), text))
+        Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
     }
 
     // ------------------------------------------------------------ importing the game
@@ -223,7 +241,9 @@ class LauncherActivity : Activity() {
 
     private fun describe(r: GameImport.Result): String {
         val head = when (r.reason) {
-            GameImport.Reason.NOT_FOUND -> getString(R.string.import_no_game)
+            GameImport.Reason.NOT_FOUND ->
+                if (r.seen.isEmpty()) getString(R.string.import_no_game)
+                else getString(R.string.import_no_game_seen, r.seen)
             GameImport.Reason.NO_SPACE -> getString(R.string.import_no_space, mb(r.needBytes), mb(r.freeBytes))
             GameImport.Reason.DONE ->
                 if (r.cancelled) getString(R.string.import_stopped, r.copied, mb(r.bytes))
@@ -304,6 +324,11 @@ class LauncherActivity : Activity() {
         column.addView(
             switchRow(getString(R.string.no_flush), getString(R.string.no_flush_hint), settings.noFlush) {
                 settings.noFlush = it
+            },
+        )
+        column.addView(
+            switchRow(getString(R.string.dump_shaders), getString(R.string.dump_shaders_hint), settings.dumpShaders) {
+                settings.dumpShaders = it
             },
         )
     }
@@ -409,5 +434,8 @@ class LauncherActivity : Activity() {
 
     private companion object {
         const val REQUEST_IMPORT = 41
+
+        /** How much of the log the dialog shows, and copies: the end is where the reason is. */
+        const val LOG_LINES = 400
     }
 }
