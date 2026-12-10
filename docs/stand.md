@@ -46,6 +46,12 @@ gelaufen: **grün**, 1,9 MB Artefakt, gut vier Minuten. Damit ist zum ersten Mal
 Quellen passiert — die Syntaxprüfung auf dem Entwicklungsrechner hatte vorher nie einen echten Compiler für
 arm64 gesehen.
 
+Das Spiel kommt jetzt auf Zuruf herein: „Run workflow“ hat ein Feld `game_url` (oder das Secret `GAME_URL`,
+weil die Laufseite öffentlich ist), der APK-Job lädt die Datei, prüft, dass sie ein 32-Bit-x86-ELF ist, hebt
+sie und baut das erzeugte C mit `-DREQUIRE_GAME=ON` ein. Per Push passiert das nie. Wer den Weg ohne Spiel
+ausprobieren will, schreibt `fixture` hinein: dann wird aus drei Instruktionen ein winziges i386-ELF gebaut
+und durch dieselbe Kette geschickt — Heber, `REQUIRE_GAME=ON`, NDK-Übersetzung von erzeugtem C.
+
 Der erste Lauf fand drei Sachen, die nur hier grün waren: `check_syntax.sh` holte `EGL/eglext.h` nicht (die
 Datei lag zufällig noch im Baum), `check_gl4es.sh` baute gl4es ohne den Pfad zu den `android/`-Ersatzheadern
 (weil die Objekte aus einer früheren Sitzung schon da waren), und der Syntaxprüfung fehlte `-DANDROID`, weshalb

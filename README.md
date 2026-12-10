@@ -48,9 +48,14 @@ of the container:
 
 `.github/workflows/android.yml` does the same on a runner when there is no SDK here: one job runs the checks
 that need none, the next builds the APK with the NDK and uploads it (that job has run: the NDK build of this
-tree works, and the artifact is 1.9 MB — the runtime without the game, see the note there). Without the game in the workspace that
-APK has the whole runtime but no lifted game code (the game is not distributable); with the game on a
-self-hosted runner it is the complete thing.
+tree works, and the artifact is 1.9 MB — the runtime without the game, see the note there).
+
+That job can also build the game in. "Run workflow" has a `game_url` field: paste a direct link to your own
+`Buddha.bin.x86` (or set the `GAME_URL` secret instead, since a run page is public, and optionally
+`GAME_SHA256`), and the job downloads it, checks that it is a 32 bit x86 ELF, lifts it, and builds the
+generated C into the APK — the data files still go to the phone by hand, as below. `game_url: fixture` does
+the same with a three-instruction stand-in, which is how the path itself is tested without the game. Push
+runs never download anything: they build the runtime only.
 
 The game data is copied into `Android/data/dev.brutal.recomp/files/game/` on the phone; the launcher says
 where and checks that it is there. `docs/android.md` has the details.

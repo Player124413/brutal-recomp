@@ -12,9 +12,11 @@ den Host gebaut und die Klebeschicht gegen einen nachgebildeten Treiber ausgefü
 Startreihenfolge). Der Kotlin-Teil der App wird gegen Nachbildungen der Android-Schnittstelle übersetzt
 (`app/tools/check_kotlin.sh`, braucht `kotlinc`): 0 Fehler. Ein echtes Gerät hat bisher niemand
 angefasst, und ein echtes GLES hat gl4es hier auch noch nicht gesehen — das ist der nächste Schritt.
-Ein APK wurde hier **nicht** gebaut und das Spiel auf keinem Telefon gestartet — in dieser Umgebung gibt es
-kein NDK, kein SDK und kein JDK. Was fehlt, ist ein Rechner mit Android Studio, nicht Code. Die folgenden
-Abschnitte sagen deshalb an den Stellen, wo es noch keine Messung gibt, ausdrücklich „ungeprüft“.
+Gebaut ist das APK inzwischen — auf einem GitHub-Runner, nicht hier (in dieser Umgebung gibt es kein NDK,
+kein SDK und kein JDK): der Lauf im Abschnitt „Ohne eigenes SDK“ kam zweimal grün durch, mit `libbrutal.so`
+im APK, `NEEDED` auf EGL und GLES, gl4es statisch darin. Auf einem Telefon ist es **noch nicht** gestartet
+worden, und ein echtes GLES hat gl4es noch nicht gesehen; die folgenden Abschnitte sagen an den Stellen, wo
+es keine Messung gibt, ausdrücklich „ungeprüft“.
 
 ## Bauen
 
@@ -41,18 +43,40 @@ dem Workflow. Zwei Aufgaben:
   `liblog.so` als `NEEDED` haben, und gl4es muss *in* der Bibliothek stecken (es ist statisch gelinkt).
   Das APK liegt danach als Artefakt `brutal-recomp-debug` beim Lauf.
 
-**Was ein so gebautes APK kann und was nicht.** Es enthält den Launcher, die ganze native Schicht, gl4es und
-die JNI-Kante — also jede Zeile dieses Ports, übersetzt und gelinkt vom echten NDK. Es enthält aber **keinen
-Spielcode**: der entsteht beim Heben aus der Spieldatei, und die darf in einem öffentlichen Repository nicht
-liegen (und ist vier Gigabyte groß). Ohne sie schreibt der Workflow eine leere Tabelle hin
-(`build/all/gen/empty_game.c`, nur mit `-DREQUIRE_GAME=OFF`, das Gradle über `-PallowEmptyGame=true` setzt):
-das APK installiert, startet, fragt nach den Spieldaten — und hat dann nichts zu starten. Genau dafür ist das
-APK also gut: es beweist, dass die Android-Schicht baut und linkt.
+**Das Spiel aus einem Link.** Der Workflow kann das Spiel selbst holen, wenn man es ihm sagt: „Run workflow“
+hat dafür zwei Felder. In `game_url` gehört die Adresse der eigenen `Buddha.bin.x86` — ein *direkter*
+Download-Link, keine Seite mit Anmeldung: bei Dropbox `?dl=1` anhängen, bei Google Drive die Datei „für jeden
+mit dem Link“ freigeben, bei Yandex Disk den angebotenen „direkten Link“ nehmen. `game_sha256` ist optional
+und prüft, dass der Link wirklich die erwartete Datei geliefert hat.
 
-Ein **spielbares** APK kommt aus einem Lauf, in dem der Spielordner im Arbeitsverzeichnis liegt: auf einem
-selbst gehosteten Runner, der `game/Buddha.bin.x86` hat, hebt der Workflow das Spiel selbst (Schritt „Lift the
-game“) und das Artefakt ist das vollständige APK — beim Start des Workflows den Runner als Eingabe `runner`
-angeben. Lokal ist es derselbe Weg wie immer (`sh lift/run/android/build.sh`, siehe oben).
+Die Laufseite ist öffentlich, also ist es der Link auch. Wer das nicht will, legt statt des Feldes das Secret
+`GAME_URL` an (und bei Bedarf `GAME_SHA256`) — der Workflow nimmt beides, das Feld hat Vorrang.
+
+Was dann passiert: der Job lädt die Datei nach `game/Buddha.bin.x86`, prüft an den ersten Bytes, dass es ein
+32-Bit-x86-ELF ist (und meldet es mit einem Hinweis, wenn statt der Datei die Anmeldeseite eines
+Share-Dienstes kommt), hebt sie mit demselben Heber wie Linux und Switch und baut das erzeugte C mit
+`-DREQUIRE_GAME=ON` ins APK. Das Artefakt ist dann das vollständige APK. Mit dem echten Spiel sind das
+Tausende von C-Dateien und entsprechend **viele Minuten** NDK-Übersetzung (der Job hat
+`timeout-minutes: 300`); ohne Link baut derselbe Job in vier Minuten.
+
+Die **Spieldaten** kommen davon unberührt weiterhin von Hand aufs Telefon (`OGL`, `Data`, `Linux`,
+`Buddha.bin.x86`, siehe unten): sie sind zu groß und zu wenig teilbar, um sie ins APK zu legen, und der
+Launcher sagt, wo er sie sucht. Und ein Artefakt aus einem Lauf *mit* Spiel enthält Spielcode: es ist für
+den, dem die Kopie gehört, und wird nicht weitergegeben.
+
+Wer den Weg nur ausprobieren will, ohne das Spiel: `game_url` = `fixture`. Dann baut der Job aus drei
+Instruktionen ein winziges 32-Bit-ELF, hebt es und baut es ein — Heber, `REQUIRE_GAME=ON` und die
+NDK-Übersetzung von erzeugtem C laufen also wirklich, nur mit einem Spiel, das nichts tut. Dieses APK
+startet und hat nichts zu starten.
+
+**Ohne alles davon** (kein Link, kein Spiel im Arbeitsverzeichnis) schreibt der Workflow eine leere Tabelle
+hin (`build/all/gen/empty_game.c`, nur mit `-DREQUIRE_GAME=OFF`, das Gradle über `-PallowEmptyGame=true`
+setzt): das APK installiert, startet, fragt nach den Spieldaten — und hat dann nichts zu starten. Es beweist,
+dass die Android-Schicht baut und linkt.
+
+Ein Lauf per `push` (also jeder normale Commit) holt **nie** das Spiel, auch nicht mit gesetztem Secret: ein
+paar Minuten Bauzeit und ein Artefakt mit fremdem Spielcode an jedem Commit wären beides falsch. Das Spiel
+kommt nur, wenn jemand den Workflow startet und es verlangt.
 
 Die Versionen im Workflow (JDK 17, Gradle 8.7, SDK 34, NDK 27.0.12077973, CMake 3.22.1, Kotlin 2.0.20)
 stehen dort in einem `env`-Block und sind dieselben, die `app/build.gradle.kts` und `game/build.gradle.kts`

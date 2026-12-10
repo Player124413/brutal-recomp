@@ -10,16 +10,20 @@ name: Android
 #   apk     — the real thing: the NDK, CMake, Gradle and the APK, from the same
 #             build.sh and the same game/build.gradle.kts a person would use.
 #
-# The APK carries no game data: the launcher asks for it on the phone, by design
-# (docs/android.md). It also carries no game *code*, because that code is generated
-# from the game by the lifter, and the game cannot be in a public repository. So a
-# GitHub-built APK installs, starts, and asks for the data — it is the build that is
-# being verified here, not a playable game.
+# The game is not in this repository and cannot be. So the game's *code* comes in at
+# run time, on request: "Run workflow" has a field for a link to your own
+# Buddha.bin.x86 (or set the GAME_URL secret instead, if the link should not be in the
+# run page, where it would be public). On a workflow_dispatch run the APK job downloads
+# that link, checks that it really is a 32 bit x86 ELF, lets the lifter translate it to
+# C, and builds that into the APK. Push runs never do: they build the runtime only.
 #
-# A playable APK comes from a runner that has the game folder: on a self-hosted
-# runner with game/Buddha.bin.x86 in the workspace, the "Lift the game" step below
-# runs the lifter and the APK is the whole thing. That is also how a person builds it
-# locally (README, docs/android.md).
+# Without a link the APK is the runtime and nothing to run — it installs, starts, asks
+# for the game, and that is the honest state of a build made from a public repository.
+#
+# Even with the link the APK carries no game *data*: OGL, Data, Linux and
+# Buddha.bin.x86 are copied to the phone by hand, by design (docs/android.md). And the
+# APK that comes out of a run with the game carries the game's code: it is for the
+# person who owns that copy, not to be passed on.
 #
 # The versions are the ones app/build.gradle.kts and game/build.gradle.kts pin; if
 # they change there, they change here.
@@ -47,6 +51,14 @@ on:
         description: 'Runner for the APK job — a self-hosted one can have the game in game/'
         type: string
         default: ubuntu-latest
+      game_url:
+        description: 'Link to your own Buddha.bin.x86 (direct download), or the word fixture (a made-up one, to try the path)'
+        type: string
+        default: ''
+      game_sha256:
+        description: 'Optional: sha256 of that file, to be sure the link gave the right one'
+        type: string
+        default: 
 
 # github.event.inputs, not inputs: the inputs context only exists for the events that
 # have inputs, and this workflow also runs on a push (where the job name would
@@ -128,8 +140,9 @@ jobs:
     needs: checks
     runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
     # the NDK build of the whole game is a lot of C; with the lifted game it is the
-    # slow part, without it the SDK and the NDK downloads are
-    timeout-minutes: 120
+    # slow part (tens of minutes for Brütal Legend), without it the SDK and the NDK
+    # downloads are
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
 
@@ -183,6 +196,98 @@ jobs:
       # what this job is for. CMake has to be told that this is meant
       # (-DREQUIRE_GAME=OFF, from -PallowEmptyGame below), so nothing can slip into a
       # real build by accident.
+      # The link is pasted in "Run workflow", or given as the GAME_URL secret (a secret
+      # because a run page is public: url, size and sha256 all belong to somebody's
+      # private copy). The file is downloaded here, never committed, and the lifter in
+      # the next step turns it into C. The URL itself is not printed anywhere.
+      - name: Fetch the game from the link
+        id: fetch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          URL: ${{ github.event.inputs.game_url || secrets.GAME_URL }}
+          WANT: ${{ github.event.inputs.game_sha256 || secrets.GAME_SHA256 }}
+        run: |
+          if [ -z "$URL" ]; then
+            echo "::notice title=no link::no link was given, so this APK is the runtime only"
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p game
+          fixture=false
+          if [ "$URL" = "fixture" ]; then
+            # Not the game: three instructions in a 32 bit ELF, built here with the
+            # assembler that comes with binutils, so that the whole rest of this job —
+            # the lifter, -DREQUIRE_GAME=ON, the NDK compiling generated C — is
+            # exercised by a run that has no game. The APK it makes starts and has
+            # nothing to run, like the runtime-only one, but it gets there through the
+            # same path the real thing takes.
+            fixture=true
+            rm -f game/Buddha.bin.x86
+            printf '.globl tiny_recomp_fixture\ntiny_recomp_fixture:\n\tcall ext_sym@PLT\n\tret\n' > /tmp/fixture.s
+            as --32 /tmp/fixture.s -o /tmp/fixture.o
+            ld -m elf_i386 -shared /tmp/fixture.o -o game/Buddha.bin.x86
+            echo "::notice title=fixture::not the game: a made-up i386 ELF, to exercise the lift and the build"
+          else
+            part="game/Buddha.bin.x86.part"
+            rm -f "$part"
+            status=0
+            # --location for GOG/Dropbox/Yandex redirects, and a long --max-time because
+            # a big file from a throttled host is slow rather than broken
+            curl --location --fail --silent --show-error --retry 3 --retry-delay 5 \
+                 --max-time 3600 --output "$part" "$URL" 2> /tmp/curl.log || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::error title=the link did not work::curl exited $status"
+              # the log can quote the URL back at us: put it away before printing
+              sed -E 's#(https?|ftp)://[^[:space:]]+#<the link>#g' /tmp/curl.log | tail -n 15
+              rm -f "$part"
+              exit 1
+            fi
+            mv "$part" game/Buddha.bin.x86
+          fi
+          size=$(stat -c %s game/Buddha.bin.x86)
+          sha=$(sha256sum game/Buddha.bin.x86 | cut -d' ' -f1)
+          echo "got $size bytes, sha256 $sha"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          if [ -n "$WANT" ] && [ "$WANT" != "$sha" ]; then
+            echo "::error title=wrong file::the link gave sha256 $sha, not $WANT"
+            exit 1
+          fi
+          if [ "$size" -eq 0 ]; then
+            echo "::error title=empty::the link worked, but the file is empty"
+            exit 1
+          fi
+          # What the link gives is checked by its first bytes, before its size: the most
+          # likely mistake is a share page ("sign in", "file is too large for a virus
+          # scan") that downloads instantly and looks like success.
+          #
+          # ELF, 32 bit, little endian, e_machine = 3 (i386): what the lifter reads.
+          # Byte 18/19 are the machine, so the last four hex digits are 0300.
+          head_hex=$(od -An -tx1 -N 20 game/Buddha.bin.x86 | tr -d ' \n')
+          case "$head_hex" in
+            7f454c4601*0300) ;;
+            7f454c4601*) echo "::error title=not x86::$head_hex is an ELF, but not a 32 bit i386 one (this port lifts the GOG x86 build)"
+                         exit 1 ;;
+            7f454c46*)   echo "::error title=what is this::an ELF, but not 32 bit: $head_hex"
+                         exit 1 ;;
+            3c21*|3c68*|3c48*|7b22*)
+                         echo "::error title=that is a web page::the link answered with HTML/JSON, not with the file."
+                         echo "Use a direct download link: Dropbox needs ?dl=1 at the end, Google Drive needs the"
+                         echo "file shared with 'anyone with the link', Yandex Disk needs the 'direct link' it offers."
+                         exit 1 ;;
+            *)           echo "::error title=not an ELF::the link gave $size bytes starting $head_hex, which is not an ELF file"
+                         exit 1 ;;
+          esac
+          if [ "$size" -lt 100000 ] && [ "$fixture" != true ]; then
+            echo "::error title=too small::$size bytes of ELF is not the game: the download was cut short"
+            exit 1
+          fi
+          if [ "$fixture" = true ]; then
+            echo "::notice title=fixture built::32 bit x86 ELF, $size bytes, sha256 $sha"
+          else
+            echo "::notice title=the game is here::32 bit x86 ELF, $size bytes, sha256 $sha"
+          fi
+          echo "have=true" >> "$GITHUB_OUTPUT"
+
       - name: Lift the game, or make do without it
         id: game
         run: |
@@ -191,7 +296,12 @@ jobs:
             python3 -m venv /tmp/lift
             /tmp/lift/bin/pip install --quiet capstone pyelftools
             /tmp/lift/bin/python -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen
-            printf 'lifted: %s files of C\n' "$(ls build/all/gen/*.c | wc -l)"
+            if ! ls build/all/gen/code_*.c > /dev/null 2>&1; then
+              echo "::error title=the lifter wrote nothing::no code_*.c in build/all/gen"
+              exit 1
+            fi
+            printf 'lifted: %s files of C, %s bytes\n' \
+              "$(ls build/all/gen/*.c | wc -l)" "$(du -sb build/all/gen | cut -f1)"
             echo "empty=false" >> "$GITHUB_OUTPUT"
           else
             echo "::notice title=no game data::the APK will build with the runtime only (see the note at the top of this workflow)"
@@ -230,6 +340,7 @@ jobs:
       - name: What came out
         env:
           VARIANT: ${{ github.event.inputs.variant || 'debug' }}
+          EMPTY: ${{ steps.game.outputs.empty }}
         run: |
           apk="app/game/build/outputs/apk/$VARIANT/game-$VARIANT.apk"
           test -f "$apk" || { echo "::error::$apk was not made"; exit 1; }
@@ -255,10 +366,11 @@ jobs:
           else
             echo "::warning title=no gl4es::initialize_gl4es is not in the library (was it built with -DGL4ES=OFF?)"
           fi
-          if ls build/all/gen/code_*.c >/dev/null 2>&1; then
-            echo "the lifted game is in this APK: $(ls build/all/gen/code_*.c | wc -l) files"
-          else
+          if [ "$EMPTY" = "true" ]; then
             echo "::notice title=no game code::this APK has the runtime but not the lifted game"
+          else
+            n=$(ls build/all/gen/code_*.c | wc -l)
+            echo "the lifted game is in this APK: $n files of C, $(( $(stat -c %s /tmp/libbrutal.so) / 1048576 )) MiB of library"
           fi
 
       - name: APK as an artifact
