@@ -4,6 +4,9 @@
 #include "runtime.h"
 
 #include "gl.h"
+#ifdef ANDROID_GL
+#include "android/gl/compat.h" /* gl_compat_report: what the GLES layer had to drop */
+#endif
 #define OK(name) IMP(name) { RET(0); }
 #define HANDLE(name) IMP(name) { RET(heap_alloc(16, 16)); }
 
@@ -23,6 +26,9 @@ IMP(SDL_GL_MakeCurrent) { RET(gl_make_current(A(1))); } /* window, context */
 #include <time.h>
 unsigned long long gl_spent, swap_spent;
 int gl_timing;
+/* The last whole second's frames, for the Android overlay (jni.c). It is only an
+   approximate figure, which is all a counter on the screen needs. */
+volatile unsigned gl_fps;
 unsigned long long time_ns(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -31,6 +37,14 @@ unsigned long long time_ns(void) {
 void frame_stats(void) {
     static u32 frames, total;
     static time_t last;
+    {   /* the one second counter, independent of the ten second report */
+        static time_t fps_last;
+        static unsigned fps_frames;
+        time_t t = time(0);
+        if (!fps_last) fps_last = t;
+        fps_frames++;
+        if (t != fps_last) { gl_fps = fps_frames; fps_frames = 0; fps_last = t; }
+    }
     frames++; total++;
     time_t now = time(0);
     if (!last) last = now;
@@ -67,6 +81,9 @@ void frame_stats(void) {
         audio_report();
         wait_report(frames);
         gl_profile_report(frames);
+#ifdef ANDROID_GL
+        gl_compat_report(frames);
+#endif
         fflush(stderr); fsync(fileno(stderr)); /* the log must reach the card even if the game is killed */
         frames = 0; last = now;
     }

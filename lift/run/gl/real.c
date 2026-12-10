@@ -8,6 +8,12 @@
 #include <time.h>
 #include "real.h"
 #include <EGL/eglext.h>
+#ifdef ANDROID_GL
+/* the Android build: OpenGL ES 3.00 through EGL, and the desktop GL emulation in
+   front of it (android/gl/compat.c, android/gl/egl_android.c) */
+#include "compat.h"
+#include "egl_android.h"
+#endif
 
 int gl_drawing, gl_check, gl_no_flush;
 #define HOST(name, ...) ({ static __typeof__(&name) h_; if (!h_) h_ = (__typeof__(&name))gl_address(#name); h_(__VA_ARGS__); })
@@ -32,7 +38,15 @@ static void settings(void) {
     gl_timing = getenv("GLTIME") != 0;
     gl_no_flush = getenv("NOFLUSH") && strcmp(getenv("NOFLUSH"), "0");
     gl_cache_setup();
+#ifdef ANDROID_GL
+    /* on Android both are on unless the settings say otherwise: the GL thread
+       raised the Switch from 18-26 to 26-30 FPS (docs/stand.md), and glFlush costs
+       a trip into the driver for nothing (NOFLUSH) */
+    gl_threading = !getenv("GLTHREAD") || strcmp(getenv("GLTHREAD"), "0");
+    if (!getenv("NOFLUSH")) gl_no_flush = 1;
+#else
     gl_threading = getenv("GLTHREAD") && strcmp(getenv("GLTHREAD"), "0");
+#endif
     if (gl_threading && gl_checking) { gl_threading = 0; fprintf(stderr, "gl thread: off, GLCACHE=check asks the driver from the render thread\n"); }
     gl_drawing = !getenv("SHOT") || getenv("DRAW");
 }
@@ -42,6 +56,13 @@ void gl_use_host(void *(*address)(const char *name)) {
     if (getenv("WINDOW")) gl_drawing = 1;
 }
 void *gl_address(const char *name) {
+#ifdef ANDROID_GL
+    /* what GLES cannot do is emulated first; the rest comes from the driver */
+    {
+        void *emulated = gl_compat_address(name);
+        if (emulated) return emulated;
+    }
+#endif
     void *p = resolver ? resolver(name) : (void *)eglGetProcAddress(name);
     if (!p) fprintf(stderr, "gl: no host function %s\n", name);
     return p;
@@ -58,6 +79,16 @@ void gl_checked(const char *name) {
 }
 
 static void start(void) {
+#ifdef ANDROID_GL
+    /* called with the context lock held (gl_create_context) */
+    display = android_egl_display();
+    config = android_egl_config();
+    if (display == EGL_NO_DISPLAY) die(0, "EGL: no display");
+    surface = android_egl_create_surface();
+    if (surface == EGL_NO_SURFACE) die(0, "EGL: no surface");
+    settings();
+    return;
+#else
     PFNEGLGETPLATFORMDISPLAYEXTPROC platform = (void *)eglGetProcAddress("eglGetPlatformDisplayEXT");
     display = platform(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, 0);
     if (!eglInitialize(display, 0, 0) || !eglBindAPI(EGL_OPENGL_API)) die(0, "EGL: %x", eglGetError());
@@ -69,6 +100,7 @@ static void start(void) {
     if (!eglChooseConfig(display, attributes, &config, 1, &n) || !n) die(0, "EGL: no config");
     surface = eglCreatePbufferSurface(display, config, size);
     settings();
+#endif
 }
 static u32 wanted; /* for the GL thread: the context to make current, and how that went */
 static int made;
@@ -78,7 +110,14 @@ u32 gl_create_context(void) {
     if (!display) start();
     int i = 0;
     while (i < CONTEXTS && contexts[i]) i++;
+#ifdef ANDROID_GL
+    /* an OpenGL ES 3.00 context: without EGL_CONTEXT_CLIENT_VERSION the driver
+       gives an ES 1.1 one, which cannot run the translated shaders */
+    static const EGLint context_attributes[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    EGLContext context = i < CONTEXTS ? eglCreateContext(display, config, first, context_attributes) : EGL_NO_CONTEXT;
+#else
     EGLContext context = i < CONTEXTS ? eglCreateContext(display, config, first, 0) : EGL_NO_CONTEXT;
+#endif
     if (!context) die(0, "EGL: no context, %x", eglGetError());
     if (!first) first = context;
     contexts[i] = context;
@@ -86,6 +125,10 @@ u32 gl_create_context(void) {
     gl_who_event("creates context", handle);
     pthread_mutex_unlock(&lock);
     if (gl_queue) die(0, "GLTHREAD=1 works with one context, the game made a second one");
+#ifdef ANDROID_GL
+    android_egl_swap_interval(getenv("VSYNC") && !strcmp(getenv("VSYNC"), "0") ? 0 : 1);
+    gl_compat_new_context(); /* nothing of the old context's objects is valid here */
+#endif
     if (gl_threading) { /* the GL thread takes the context and keeps it, see thread.c */
         gl_cache_new_context();
         wanted = handle;
@@ -106,14 +149,22 @@ int gl_make_current(u32 handle) {
     return make_current(handle);
 }
 static int make_current(u32 handle) {
+#ifdef ANDROID_GL
+    eglBindAPI(EGL_OPENGL_ES_API); /* per thread */
+#else
     eglBindAPI(EGL_OPENGL_API); /* per thread */
+#endif
     if (!handle) return eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT) ? 0 : -1;
     for (int i = 0; i < CONTEXTS; i++) {
         if (handles[i] != handle) continue;
         /* the surface can be current in one thread only */
         if (eglMakeCurrent(display, surface, surface, contexts[i]) ||
-            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, contexts[i]))
+            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, contexts[i])) {
+#ifdef ANDROID_GL
+            android_egl_note_context(contexts[i]); /* the GL thread, so a new surface can be made current */
+#endif
             return 0;
+        }
         fprintf(stderr, "EGL: make current failed, %x\n", eglGetError());
     }
     return -1;

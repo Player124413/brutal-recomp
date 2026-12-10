@@ -1,6 +1,31 @@
-# Stand (2026-12-06)
+# Stand (2026-12-10)
+
+## Android, 2026-12-10
+
+Neu: ein Android-Port (arm64-v8a, ab API 26), siehe `docs/android.md`.
+
+Gebaut und auf dem Entwicklungsrechner geprüft (kein NDK hier, also **kein** APK, kein Lauf auf einem Telefon):
+
+- `lift/run/android/`: Plattform (`platform.c`: Gastfenster bei `GUEST_BASE`, Threads auf den schnellen Kernen,
+  Log nach `files/log.txt`, Geräteklasse aus Kernen/Takt/Speicher), AAudio, Pad-Zustand (Overlay und echtes
+  Pad, echtes Pad hat Vorrang), SDL-Ersatz (`window.c`), JNI (`jni.c`).
+- `lift/run/android/gl/`: GLSL-1.20- nach GLSL-ES-3.00-Übersetzer, ARB-Assembler-Übersetzer, Formatpolitik,
+  Kompatibilitätsschicht (Matrixstapel, Alpha-Test, Puffer, `glGet*`), EGL-Fenster und -Oberfläche.
+- Oberfläche: `ANativeWindow_setBuffersGeometry` auf die Größe, bei der das Spiel zeichnet (`RES`), der
+  Compositor skaliert; Seitenverhältnis ist das des Telefons (1600x720 auf 20:9 statt gestauchtem 1280x720).
+- App (`app/`): Launcher mit Geräte- und Datenprüfung, Einstellungen (Auflösung, GL-Thread, VSync, Bericht,
+  FPS), Sichtprüfung des Spielordners; `TouchControlsView` mit Editor (`files/controls.json`), physische Pads
+  als Key-/Motion-Events in SDL-Nummern; `GameActivity` mit SurfaceView, Immersive, Pausenmenü.
+- Prüfungen: `sh lift/run/android/build.sh check` → 2765 GL-Wrapper erzeugt, Syntaxprüfung aller Android-
+  und Laufzeitdateien grün (`imports_zlib.c` wird ohne Host-`zlib.h` übersprungen), 61 Übersetzertests grün.
+  `gl_compat_report()` hängt jetzt im Zehn-Sekunden-Bericht; `NOFLUSH` bleibt aus (Switch: 15 Bilder gekostet);
+  `ANDROID=1` wird in `platform_start()` gesetzt, sonst installiert `window.c` die SDL-Ersetzungen nicht.
+
+Offen: das APK bauen und auf Geräten messen. Ohne Messung keine Aussage zu 60 fps — die Rechnung aus den
+PC-Werten (7,4 ms CPU je Bild) lässt 60 fps nur auf schnellen Geräten erwarten.
 
 ## Leistung, 2026-12-06 abends (am PC gemessen, auf der Konsole noch nicht)
+
 
 Befunde aus dem Konsolen-Log und PC-Läufen:
 

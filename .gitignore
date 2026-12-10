@@ -10,3 +10,14 @@ __pycache__/
 *.elf
 *.so
 *.x86
+
+# Android: the build folders, the local SDK path, and anything Gradle leaves behind
+/app/.gradle/
+/app/local.properties/
+/app/game/build/
+/app/build/
+/app/tools/build/
+/app/.idea/
+*.apk
+*.aab
+*.keystore
