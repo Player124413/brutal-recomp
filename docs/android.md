@@ -56,8 +56,8 @@ Was dann passiert: der Job lädt die Datei nach `game/Buddha.bin.x86`, prüft an
 32-Bit-x86-ELF ist (und meldet es mit einem Hinweis, wenn statt der Datei die Anmeldeseite eines
 Share-Dienstes kommt), hebt sie mit demselben Heber wie Linux und Switch und baut das erzeugte C mit
 `-DREQUIRE_GAME=ON` ins APK. Das Artefakt ist dann das vollständige APK. Mit dem echten Spiel sind das
-Tausende von C-Dateien und entsprechend **viele Minuten** NDK-Übersetzung (der Job hat
-`timeout-minutes: 300`); ohne Link baut derselbe Job in vier Minuten.
+Tausende von C-Dateien, mehrere Gigabyte Zwischenstände und entsprechend **viele Minuten**
+NDK-Übersetzung (der Job hat `timeout-minutes: 300`); ohne Link baut derselbe Job in vier Minuten.
 
 Die **Spieldaten** kommen davon unberührt weiterhin von Hand aufs Telefon (`OGL`, `Data`, `Linux`,
 `Buddha.bin.x86`, siehe unten): sie sind zu groß und zu wenig teilbar, um sie ins APK zu legen, und der

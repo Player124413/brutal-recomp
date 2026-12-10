@@ -292,7 +292,7 @@ jobs:
         id: game
         run: |
           if [ -f game/Buddha.bin.x86 ]; then
-            echo "::notice title=game data found::the APK will carry the lifted game"
+            echo "::notice title=lifting::whatever was put in game/ will be lifted into the APK"
             python3 -m venv /tmp/lift
             /tmp/lift/bin/pip install --quiet capstone pyelftools
             /tmp/lift/bin/python -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen
