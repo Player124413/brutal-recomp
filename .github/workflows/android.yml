@@ -138,17 +138,34 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      # The SDK, the NDK and the CMake AGP is told to use. The NDK is a download of a
-      # few hundred megabytes, which is the price of a build here; it is installed
-      # only when it is not there yet.
-      - name: Android SDK, NDK, CMake
-        uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platforms;android-${{ env.COMPILE_SDK }}
-            build-tools;${{ env.BUILD_TOOLS }}
-            ndk;${{ env.NDK }}
-            cmake;${{ env.NDK_CMAKE }}
+      # The runner image brings an Android SDK and cmdline-tools; what it does not
+      # always have is this project's platform, build-tools, NDK and CMake. sdkmanager
+      # by hand rather than through an action, so that when it fails the message is the
+      # SDK's own and lands in the log below (an action would swallow it).
+      - name: SDK, NDK and CMake
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK at $sdk"
+          tool="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$tool" ]; then
+            tool="$(command -v sdkmanager)" || true
+          fi
+          if [ -z "$tool" ] || [ ! -x "$tool" ]; then
+            echo "::error::no sdkmanager: no cmdline-tools in $sdk and none on PATH"
+            exit 1
+          fi
+          echo "sdkmanager: $tool"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          yes | "$tool" --licenses > /dev/null 2>&1 || true
+          if ! "$tool" --install "platforms;android-${COMPILE_SDK}" "build-tools;${BUILD_TOOLS}" \
+                                    "ndk;${NDK}" "cmake;${NDK_CMAKE}" > /tmp/sdkmanager.log 2>&1; then
+            tail -n 40 /tmp/sdkmanager.log
+            echo "::error::sdkmanager could not install the packages (see /tmp/sdkmanager.log)"
+            exit 1
+          fi
+          echo "installed:"
+          ls "$sdk/platforms" "$sdk/build-tools" "$sdk/ndk" "$sdk/cmake" 2>/dev/null
 
       - name: gradle
         uses: gradle/actions/setup-gradle@v6
@@ -257,6 +274,10 @@ jobs:
       - name: Why it failed
         if: failure()
         run: |
+          if [ -f /tmp/sdkmanager.log ]; then
+            echo "== /tmp/sdkmanager.log"
+            grep -vE '^\[=*' /tmp/sdkmanager.log | tail -n 30
+          fi
           find app/game/.cxx -name '*.log' -o -name '*.txt' 2>/dev/null | head -20
           for log in $(find app/game/.cxx -name '*.log' 2>/dev/null | head -5); do
             echo "== $log"
