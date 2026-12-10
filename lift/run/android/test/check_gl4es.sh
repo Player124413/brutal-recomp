@@ -17,7 +17,7 @@ out=build/android-check/gl4es
 # USE_ANDROID_LOG: a machine without an SDK has no android/ headers, and the stub is
 # what the phone's liblog takes the place of
 inc="-I$GL4ES/include -I$GL4ES/src -I$GL4ES/src/gl -I$GL4ES/src/glx -Ilift/run/android/test/stub"
-glue_inc="-I$GL4ES/include -Ilift/run/android/test/stub -Ibuild/android-check/include
+glue_inc="-I$GL4ES/include -Ilift/run/android/test/stub -Ilift/run/android/test/khronos
           -Ilift/run/android/gl -Ilift/run/android"
 # the same definitions the CMake target uses
 defs="-DGL4ES=1 -DANDROID -DNOX11 -DNO_GBM -DNOEGL -DNO_LOADER -DNO_INIT_CONSTRUCTOR
@@ -33,7 +33,8 @@ done
 ar rcs "$out/libgl4es.a" "$out"/obj/*.o
 
 $CC -std=gnu11 -c -O1 -w $defs $glue_inc -o "$out/glue.o" lift/run/android/gl4es_glue.c
-$CC -std=gnu11 -O1 -w -Ibuild/android-check/include -Ilift/run/android/test/stub \
+$CC -std=gnu11 -O1 -w -Ilift/run/android/test/khronos -Ilift/run/android/test/stub \
+    -Ilift/run/android/include \
     -o "$out/gl4es_check" lift/run/android/test/gl4es/gl4es_check.c \
     lift/run/android/test/gl4es/fake_gles.c "$out/glue.o" "$out/libgl4es.a" -lm
 

@@ -90,10 +90,30 @@ jobs:
           echo "/tmp/kotlinc/bin" >> "$GITHUB_PATH"
           echo "kotlinc: $(/tmp/kotlinc/bin/kotlinc -version 2>&1)"
 
-      # wrappers, syntax check (with the JNI edge), unit tests, env parser, gl4es
-      # against a pretend driver, Kotlin against the stubs
-      - name: host checks
-        run: sh lift/run/android/build.sh check
+      # The phases of build.sh check, one step each, so that a failure says which one
+      # without digging in a log. build.sh still runs them all in one go for a person.
+      - name: GL wrappers
+        run: sh lift/run/android/build.sh wrappers
+
+      - name: syntax check (and the JNI edge against NativeGame.kt)
+        run: sh lift/run/android/test/check_syntax.sh
+
+      - name: translators, formats, the env parser
+        run: sh lift/run/android/test/run_tests.sh
+
+      - name: gl4es against a pretend driver
+        run: sh lift/run/android/test/check_gl4es.sh
+
+      - name: Kotlin against the stubs
+        run: sh app/tools/check_kotlin.sh
+
+      - name: what the syntax check found
+        if: failure()
+        run: |
+          for f in build/android-check/*.log; do
+            echo "== $f"
+            tail -n 40 "$f"
+          done
 
   apk:
     name: APK, ${{ github.event.inputs.variant || 'debug' }}
