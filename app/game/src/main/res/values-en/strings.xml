@@ -82,4 +82,8 @@ The "Import game data" button does it for you: pick the folder that has Buddha.b
     <string name="no_flush_hint">cost 15 FPS on the Switch</string>
     <string name="dump_shaders">Shader sources in the log</string>
     <string name="dump_shaders_hint">every shader and its translation goes into the log, which gets large; only when a shader does not compile</string>
+    <string name="save_full_log">Save full log</string>
+    <string name="log_missing">No log yet. Start the game first.</string>
+    <string name="log_saved">Full log saved to the selected file</string>
+    <string name="log_save_failed">Could not save log: %1$s</string>
 </resources>

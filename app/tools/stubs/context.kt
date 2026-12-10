@@ -29,6 +29,8 @@ class ContentResolver {
         sortOrder: String?,
     ): android.database.Cursor? = null
 
+    fun openOutputStream(uri: android.net.Uri, mode: String): java.io.OutputStream? = null
+
     fun openInputStream(uri: android.net.Uri): java.io.InputStream? = null
 }
 

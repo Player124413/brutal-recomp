@@ -107,6 +107,10 @@ class LauncherActivity : Activity() {
         log.text = getString(R.string.show_log)
         log.setOnClickListener { showLog() }
         column.addView(log, spaced())
+        val saveLog = Button(this)
+        saveLog.text = getString(R.string.save_full_log)
+        saveLog.setOnClickListener { chooseLogDestination() }
+        column.addView(saveLog, spaced())
 
         val scroller = ScrollView(this)
         scroller.addView(column)
@@ -163,14 +167,7 @@ class LauncherActivity : Activity() {
         startActivity(Intent(this, GameActivity::class.java))
     }
 
-    /**
-     * The end of files/log.txt, and a way to get it out of the phone.
-     *
-     * The log is what says why a shader did not compile or which switch to turn: a photo
-     * of a dialog loses the wrapping and cannot be searched, so the whole tail goes to the
-     * clipboard in one tap. (The file itself is files/log.txt in the app's private folder;
-     * the log is also USB-reachable through Android/data/dev.brutal.recomp/files/.)
-     */
+    /** Preview/copy the last 400 lines; export below streams the complete private log. */
     private fun showLog() {
         val tail = paths.logTail(LOG_LINES).ifEmpty { "—" }
         val dialog = AlertDialog.Builder(this)
@@ -182,6 +179,7 @@ class LauncherActivity : Activity() {
         view.movementMethod = ScrollingMovementMethod()
         dialog.setView(view)
         dialog.setNeutralButton(R.string.copy_log) { _, _ -> copyLog(tail) }
+        dialog.setNegativeButton(R.string.save_full_log) { _, _ -> chooseLogDestination() }
         dialog.setPositiveButton(android.R.string.ok, null)
         dialog.show()
     }
@@ -190,6 +188,38 @@ class LauncherActivity : Activity() {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.show_log), text))
         Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun chooseLogDestination() {
+        if (!paths.log.isFile) {
+            Toast.makeText(this, R.string.log_missing, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            intent.addCategory(Intent.CATEGORY_OPENABLE)
+            intent.type = "text/plain"
+            intent.putExtra(Intent.EXTRA_TITLE, "brutal-log.txt")
+            startActivityForResult(intent, REQUEST_SAVE_LOG)
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.log_save_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveFullLog(destination: Uri) {
+        Thread {
+            val message = try {
+                paths.log.inputStream().use { input ->
+                    val output = contentResolver.openOutputStream(destination, "wt")
+                        ?: throw java.io.IOException("No output stream")
+                    output.use { input.copyTo(it) }
+                }
+                getString(R.string.log_saved)
+            } catch (e: Exception) {
+                getString(R.string.log_save_failed, e.message ?: "")
+            }
+            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        }.start()
     }
 
     // ------------------------------------------------------------ importing the game
@@ -211,6 +241,10 @@ class LauncherActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SAVE_LOG) {
+            if (resultCode == RESULT_OK) data?.data?.let { saveFullLog(it) }
+            return
+        }
         if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK) return
         val tree: Uri = data?.data ?: return
         startImport(tree)
@@ -434,6 +468,7 @@ class LauncherActivity : Activity() {
 
     private companion object {
         const val REQUEST_IMPORT = 41
+        const val REQUEST_SAVE_LOG = 42
 
         /** How much of the log the dialog shows, and copies: the end is where the reason is. */
         const val LOG_LINES = 400

@@ -82,4 +82,8 @@
     <string name="no_flush_hint">на Switch было на 15 FPS медленнее</string>
     <string name="dump_shaders">Подробный журнал шейдеров</string>
     <string name="dump_shaders_hint">в журнал попадут исходники шейдеров и их перевод, местами шестизначные; нужен, только если шейдер не собирается</string>
+    <string name="save_full_log">Сохранить полный лог</string>
+    <string name="log_missing">Лога пока нет. Сначала запустите игру.</string>
+    <string name="log_saved">Полный лог сохранён в выбранный файл</string>
+    <string name="log_save_failed">Не удалось сохранить лог: %1$s</string>
 </resources>

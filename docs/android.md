@@ -375,3 +375,17 @@ Aussetzer werden gezählt und im Zehn-Sekunden-Bericht gemeldet (`android_audio_
 - Der Pause-Knopf schickt dem Spiel „Start“, weil das Spiel seinen eigenen Pausenmenü-Zustand besitzt; ein
   echtes Anhalten des Spielthreads gibt es nicht.
 - Ein paar ARB-Programme und Erweiterungen bleiben ohne Entsprechung; das Log sagt welche, mit Zähler je Bild.
+
+### Vollständiges Journal auf dem Telefon speichern
+
+Im Launcher gibt es **„Сохранить полный лог“ / „Save full log“**, auch im
+Journal-Dialog. Die System-Dateiauswahl fragt nach dem Ziel, beispielsweise
+Downloads/brutal-log.txt. Exportiert wird die gesamte interne `log.txt` per Stream,
+nicht nur die 400 Zeilen der Vorschau und Zwischenablage. Root, ADB und zusätzliche
+Speicherberechtigungen sind nicht erforderlich. Abbrechen verändert das interne
+Journal nicht; Schreibfehler werden angezeigt. Bei einem Schreibfehler kann die
+Zieldatei unvollständig sein; dann erneut exportieren.
+
+Das laufende Journal bleibt intern unter `context.filesDir/log.txt` und liegt
+**nicht** neben `Android/data/dev.brutal.recomp/files/game`. Die Exportfunktion
+wurde noch nicht auf einem Telefon getestet und behebt den Spielabsturz nicht.
