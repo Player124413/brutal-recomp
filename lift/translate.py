@@ -504,13 +504,13 @@ def sse(x, m, ops):
         i = [k & 3, (k >> 2) & 3, 4 + ((k >> 4) & 3), 4 + ((k >> 6) & 3)]
         if m == "pshufd":
             i = [j & 3 for j in i]
-            return f"{{Xmm s = {full(b)}; {X_(a)}.vd = __builtin_shuffle(s.vd, (v4u){{{', '.join(map(str, i))}}});}}"
+            return f"{{Xmm s = {full(b)}; {X_(a)}.vd = x86_shuffle_self(s.vd, (v4u){{{', '.join(map(str, i))}}});}}"
         return (f"{{Xmm t = {X_(a)}, s = {full(b)}; "
-                f"{X_(a)}.vd = __builtin_shuffle(t.vd, s.vd, (v4u){{{', '.join(map(str, i))}}});}}")
+                f"{X_(a)}.vd = x86_shuffle(t.vd, s.vd, (v4u){{{', '.join(map(str, i))}}});}}")
     if m in ("unpcklps", "punpckldq", "unpckhps", "punpckhdq"):
         o = 2 if m in ("unpckhps", "punpckhdq") else 0
         return (f"{{Xmm t = {X_(a)}, s = {full(b)}; "
-                f"{X_(a)}.vd = __builtin_shuffle(t.vd, s.vd, (v4u){{{o}, {4 + o}, {o + 1}, {5 + o}}});}}")
+                f"{X_(a)}.vd = x86_shuffle(t.vd, s.vd, (v4u){{{o}, {4 + o}, {o + 1}, {5 + o}}});}}")
     unpack = {"punpcklbw": ("b", 8, 0), "punpckhbw": ("b", 8, 8),
               "punpcklwd": ("w", 4, 0), "punpckhwd": ("w", 4, 4)}
     if m in unpack:

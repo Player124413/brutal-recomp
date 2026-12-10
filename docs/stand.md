@@ -52,6 +52,24 @@ sie und baut das erzeugte C mit `-DREQUIRE_GAME=ON` ein. Per Push passiert das n
 ausprobieren will, schreibt `fixture` hinein: dann wird aus drei Instruktionen ein winziges i386-ELF gebaut
 und durch dieselbe Kette geschickt — Heber, `REQUIRE_GAME=ON`, NDK-Übersetzung von erzeugtem C.
 
+Mit dem echten Spiel im Lauf kam der NDK zum ersten Mal an den erzeugten Code — und der ist GCC-Code:
+`__builtin_shuffle` (die SSE-Shuffles `pshufd`, `shufps`, `unpck*`) kennt clang nicht, und der NDK ist clang.
+`code_0008.c:3058` war die erste Stelle. Behoben in `lift/runtime/cpu.h`: dort steht für clang dieselbe
+Bedeutung als Schleife über die Maske (die Maske indiziert die Verkettung beider Vektoren, wie GCC es
+definiert), und weil die Maske an jeder Aufrufstelle eine Konstante ist, macht der Optimierer wieder eine
+Instruktion daraus — auf arm64 nachgesehen: `zip1`/`zip2`/`ext`. Der Heber schreibt jetzt `x86_shuffle` /
+`x86_shuffle_self` statt des Builtins; unter GCC sind das Makros darauf, der Linux- und der Switch-Build
+erzeugen also dieselben Instruktionen wie vorher (nachgeprüft: gleiche Bytes). `check_shuffle.sh` rechnet
+alle 4355 Masken gegen die Definition und lässt, wenn clang da ist, beide Compiler dasselbe rechnen und
+vergleicht die Ausgabe.
+
+Dazu, weil ein Fehler im erzeugten C sonst erst nach vierzig Minuten Gradle auffällt: der APK-Job prüft das
+erzeugte C jetzt **vor** Gradle mit dem NDK-clang (`-fsyntax-only`, parallel über alle Dateien) und schreibt
+jede verschiedene Fehlermeldung mit Anzahl und einer Fundstelle als Annotation — ein Fehler in tausend
+Dateien ist eine Meldung, und ein Lauf mit falschem C endet nach Minuten statt nach einer Stunde. Klein
+davor: `test/ndk_probe.c` (die Formen, die der Heber schreibt, für aarch64) — das fängt „der NDK kann das
+nicht" in zehn Sekunden.
+
 Der erste Lauf fand drei Sachen, die nur hier grün waren: `check_syntax.sh` holte `EGL/eglext.h` nicht (die
 Datei lag zufällig noch im Baum), `check_gl4es.sh` baute gl4es ohne den Pfad zu den `android/`-Ersatzheadern
 (weil die Objekte aus einer früheren Sitzung schon da waren), und der Syntaxprüfung fehlte `-DANDROID`, weshalb
@@ -133,7 +151,8 @@ nur durch `tools/publish.sh`; Stand dort: der erste Commit vom 2026-12-06, ohne 
 
 ## Leistung und Ton, 2026-12-08 (am PC, Konsole ungetestet)
 
-- Gepacktes SSE wird als GCC-Vektor übersetzt (`Xmm.vf/vd/vq`, `__builtin_shuffle`, `VNAN` in `cpu.h`; im
+- Gepacktes SSE wird als Vektor übersetzt (`Xmm.vf/vd/vq`, `x86_shuffle` — unter GCC `__builtin_shuffle`,
+  unter clang eine Schleife in `cpu.h` —, `VNAN`; im
   Differenztest mit `STRICT_NAN` weiter Lane für Lane): `ParticleVertex::Fill` 5,8 % → 1,5 %,
   `_UpdateParticles` 3,0 % → 1,5 % im Profil; Zeit je Bild am PC gleich (7,2–7,7 ms) bei ca. 12 % mehr
   Zeichenaufrufen in der Messszene (der Ablauf ist nicht ganz gleich). Differenztest x87: 1822 gleich, 1 einmalige

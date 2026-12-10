@@ -30,6 +30,26 @@ typedef s64 v2s __attribute__((vector_size(16)));
 typedef union { u8 b[16]; u16 w[8]; u32 d[4]; s32 i[4]; u64 q[2]; float f[4]; double df[2];
                 v4f vf; v2df vdf; v4u vd; v4i vi; v2q vq; } Xmm;
 
+/* The lifter writes the SSE shuffles (pshufd, shufps, unpck*) as a shuffle of two 128 bit vectors with a
+   mask, which is GCC's __builtin_shuffle — one host instruction there (SSE, NEON). clang does not have that
+   builtin (its __builtin_shufflevector wants the indices spelled out one at a time, and here the mask is a
+   vector), so on clang the same shuffle is a loop over the mask, with the mask indexing the concatenation of
+   the two vectors the way GCC defines it. The mask is a constant at every call site, so the optimiser turns
+   the loop back into a shuffle instruction; lift/run/android/test/check_shuffle.sh runs both versions of the
+   same test against each other to be sure they agree. */
+#if defined(__clang__)
+static inline v4u x86_shuffle(v4u a, v4u b, v4u m) {
+    v4u r;
+    for (int i = 0; i < 4; i++) r[i] = m[i] < 4 ? a[m[i]] : b[m[i] - 4];
+    return r;
+}
+static inline v4u x86_shuffle_self(v4u a, v4u m) { return x86_shuffle(a, a, m); }
+#else
+/* Variadic so that the mask, a compound literal with commas in it, arrives whole and unbracketed. */
+#define x86_shuffle(...) __builtin_shuffle(__VA_ARGS__)
+#define x86_shuffle_self(...) __builtin_shuffle(__VA_ARGS__)
+#endif
+
 typedef struct Cpu {
     Reg a, c, d, bx, sp, bp, si, di;
     Xmm x[8];

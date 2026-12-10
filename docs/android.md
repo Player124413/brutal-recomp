@@ -5,7 +5,8 @@ Der Android-Port ist dieselbe hochgezogene Spielversion wie auf der Switch und u
 (`lift/run/android/`) und eine App (`app/`) mit Launcher, berührbarem Pad und einem Editor dafür.
 
 **Stand.** Der ganze native Teil ist geschrieben und lässt sich auf dem Entwicklungsrechner prüfen
-(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien — samt der
+(`sh lift/run/android/build.sh check`: Übersetzer erzeugen, Syntaxprüfung aller Dateien, die Shuffles des
+erzeugten Codes unter gcc *und* clang — samt der
 Argumentlisten der JNI-Funktionen gegen `NativeGame.kt`, was sonst erst auf dem Telefon als
 `UnsatisfiedLinkError` auffällt —, 61 Einheitentests der Übersetzer, 17 des `NAME=WERT`-Parsers, gl4es für
 den Host gebaut und die Klebeschicht gegen einen nachgebildeten Treiber ausgeführt — Namen, `GL4ES=0`,
@@ -38,10 +39,14 @@ dem Workflow. Zwei Aufgaben:
 - **checks** (Sekunden, kein SDK): Wrapper, Syntaxprüfung samt JNI-Argumentlisten, 61 Einheitentests, 17
   Tests des Schalter-Parsers, gl4es für den Host gegen einen nachgebildeten Treiber, Kotlin gegen die
   Nachbildungen in `app/tools/stubs` — der ganze `build.sh check`.
-- **apk** (Minuten): SDK, NDK, CMake, Gradle, `:game:assembleDebug` (oder `Release`, unsigniert). Danach
-  wird das Ergebnis geprüft: `libbrutal.so` muss im APK liegen, `libEGL.so`/`libGLESv2.so`/`libandroid.so`/
-  `liblog.so` als `NEEDED` haben, und gl4es muss *in* der Bibliothek stecken (es ist statisch gelinkt).
-  Das APK liegt danach als Artefakt `brutal-recomp-debug` beim Lauf.
+- **apk** (Minuten): SDK, NDK, CMake, Gradle, `:game:assembleDebug` (oder `Release`, unsigniert). Vor Gradle
+  wird das erzeugte C mit dem NDK-clang geprüft (`-fsyntax-only`, parallel): `test/ndk_probe.c` für die
+  Formen, die der Heber schreibt, danach jede Datei aus `build/all/gen` — jede verschiedene Fehlermeldung
+  kommt als Annotation mit Anzahl und Fundstelle, statt dass man nach vierzig Minuten den ersten Fehler
+  sieht. Danach wird das Ergebnis geprüft: `libbrutal.so` muss im APK liegen,
+  `libEGL.so`/`libGLESv2.so`/`libandroid.so`/`liblog.so` als `NEEDED` haben, und gl4es muss *in* der
+  Bibliothek stecken (es ist statisch gelinkt). Das APK liegt danach als Artefakt `brutal-recomp-debug`
+  beim Lauf.
 
 **Das Spiel aus einem Link.** Der Workflow kann das Spiel selbst holen, wenn man es ihm sagt: „Run workflow“
 hat dafür zwei Felder. In `game_url` gehört die Adresse der eigenen `Buddha.bin.x86` — ein *direkter*

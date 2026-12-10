@@ -80,6 +80,7 @@ env:
   NDK: '27.0.12077973'        # game/build.gradle.kts: ndkVersion
   NDK_CMAKE: '3.22.1'         # game/build.gradle.kts: externalNativeBuild.cmake.version
   KOTLIN: '2.0.20'            # app/build.gradle.kts: the Kotlin plugin
+  MIN_SDK: '26'               # game/build.gradle.kts: minSdk (AAudio)
 
 jobs:
   checks:
@@ -114,6 +115,11 @@ jobs:
 
       - name: translators, formats, the env parser
         run: sh lift/run/android/test/run_tests.sh
+
+      # The lifter writes the SSE shuffles as __builtin_shuffle, which clang does not have; cpu.h has the
+      # clang answer, and this compares the two compilers' versions of it against the definition.
+      - name: the SSE shuffles, under gcc and clang
+        run: sh lift/run/android/test/check_shuffle.sh
 
       - name: gl4es against a pretend driver
         run: sh lift/run/android/test/check_gl4es.sh
@@ -323,6 +329,63 @@ jobs:
               > build/all/gen/empty_game.c
             echo "empty=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The lifter's C compiled the way the phone's compiler compiles it, before Gradle spends forty
+      # minutes on the same files. -fsyntax-only is quick and names every distinct mistake at once
+      # instead of the first one, and if there is one the APK cannot link anyway.
+      # (This is what caught __builtin_shuffle: GCC's, and the NDK is clang.)
+      - name: The lifted game, as C the NDK has to accept
+        if: steps.game.outputs.empty != 'true'
+        run: |
+          ndk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/$NDK"
+          clang="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          test -x "$clang" || { echo "::error::no clang in $ndk"; exit 1; }
+          inc="-Ilift/run -Ilift/run/gl -Ilift/runtime -Ilift/test -Ilift/run/android
+               -Ilift/run/android/gl -Ilift/run/android/include -Ibuild/all/gen"
+          defs="-DFP_DOUBLE -DLIFTED -DANDROID_GL -DGL4ES=1 -DGUEST_BASE=0x2000000000ull"
+
+          # 1. the shapes the lifter emits, in one small file: must compile for aarch64 at all
+          # shellcheck disable=SC2086
+          if ! "$clang" --target="aarch64-none-linux-android$MIN_SDK" --sysroot="$sysroot" -std=gnu11 \
+                        -O2 -Wall -Wno-unused-parameter $defs -Ilift/runtime \
+                        -c lift/run/android/test/ndk_probe.c -o /tmp/ndk_probe.o; then
+            echo "::error title=the lifter's own idioms do not compile::ndk_probe.c failed for aarch64"
+            exit 1
+          fi
+          echo "the lifter's idioms compile for aarch64 (ndk_probe.c)"
+
+          # 2. every file of the game, in parallel, all mistakes at once
+          files=$(ls build/all/gen/*.c)
+          total=$(printf '%s\n' "$files" | wc -l)
+          echo "checking $total files of generated C with $("$clang" --version | head -1)"
+          : > /tmp/gen.log
+          : > /tmp/gen.failed
+          export clang sysroot inc defs
+          printf '%s\n' "$files" | xargs -P "$(nproc)" -I{} sh -c '
+            "$clang" --target="aarch64-none-linux-android$MIN_SDK" --sysroot="$sysroot" -std=gnu11 \
+                     -fsyntax-only -w -fno-strict-aliasing -fwrapv -frounding-math \
+                     $defs $inc "$1" 2>> /tmp/gen.log || echo "$1" >> /tmp/gen.failed' _ {}
+          if [ -s /tmp/gen.failed ]; then
+            echo "::error title=the lifted game does not compile::$(( $(wc -l < /tmp/gen.failed) )) of $total files failed for aarch64"
+            # One annotation per distinct message, with a count and one location: the same mistake in a
+            # thousand files is one mistake, and the annotations are what comes back when the log of this
+            # repository's runs cannot be downloaded.
+            grep -hE ': (error|fatal error):' /tmp/gen.log > /tmp/gen.err || true
+            awk '{
+                   msg = $0; sub(/^[^:]*:[0-9]+:[0-9]+: /, "", msg);
+                   if (!(msg in seen)) { seen[msg] = 1; order[++n] = msg; at[msg] = $1 }
+                   count[msg]++
+                 }
+                 END {
+                   for (i = 1; i <= n; i++)
+                     printf "%d x %s  (%s)\n", count[order[i]], order[i], at[order[i]]
+                 }' /tmp/gen.err | head -12 | while IFS= read -r line; do echo "::error::$line"; done
+            echo "---- first 60 lines of the compiler's own words ----"
+            head -60 /tmp/gen.log
+            exit 1
+          fi
+          echo "all $total files of generated C compile for aarch64"
 
       - name: APK
         env:

@@ -4,7 +4,8 @@
 #   1. the GL wrappers          (needs the Khronos headers, both in include/)
 #   2. the syntax check         (needs nothing but a host compiler; catches what
 #                                would otherwise only show up in a Gradle build)
-#   3. the unit tests           (the translators and the format policy, 61 checks)
+#   3. the unit tests           (the translators and the format policy, 61 checks; the
+#                                shuffles of generated code under gcc and clang)
 #   3a. gl4es                   (built for the host, the glue run against a fake
 #                                driver: names, the GL4ES=0 switch, the init order)
 #   3b. the Kotlin type check   (needs kotlinc; the app against stubs of the API)
@@ -46,6 +47,9 @@ sh lift/run/android/test/check_syntax.sh
 
 step "translator and format tests"
 sh lift/run/android/test/run_tests.sh
+
+step "the SSE shuffles the lifter writes, under both compilers"
+sh lift/run/android/test/check_shuffle.sh
 
 step "gl4es: build it for the host and run the glue against a pretend driver"
 sh lift/run/android/test/check_gl4es.sh
