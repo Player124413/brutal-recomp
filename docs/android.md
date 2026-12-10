@@ -196,7 +196,7 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
   keins von beidem, der Shader geht trotzdem mit `gl_FragData[1]` an den Treiber, und Adreno — das
   `gl_FragData` auf die Zahl der Puffer bemisst — antwortet
   `ERROR: 0:120: '[' : array index out of range '1'` und übersetzt gar nichts. Genau das stand im
-  Journal vom Telefon, achtmal in einem Shader.
+  Journal vom Telefon — achtmal, in verschiedenen Zeilen des übersetzten Shaders.
   Deshalb setzt die Klebeschicht vor `initialize_gl4es()` `LIBGL_ES` aus `GL_VERSION` des aktuellen
   Kontexts (`3` für ES 3.x, `2` sonst), wenn es nicht schon gesetzt ist. Im Journal steht dann
   `gl4es: LIBGL_ES=3 (the driver says 'OpenGL ES 3.2 v1.r32p1')`. Ein eigener Wert in `gl_env.txt`
