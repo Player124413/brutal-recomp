@@ -18,9 +18,6 @@
    ships its own EGL/GLES headers, and those must not shadow the Android platform's
    ones for the rest of the build. */
 #include "../../../third_party/gl4es/include/gl4esinit.h"
-/* only for the log line below: what gl4es decided it has, which is what decides whether
-   the game's four-target shaders can compile at all (see choose_es_level) */
-#include "../../../third_party/gl4es/src/glx/hardext.h"
 
 static int inited, enabled = -1;
 
@@ -118,13 +115,24 @@ int android_gl4es_init(void) {
     inited = 1;
     LOGI("gl4es initialised on the current ES context");
     /* The one line worth having in a report from a phone: the draw buffer count is the
-       difference between the deferred shaders compiling and "array index out of range". */
-    LOGI("gl4es: told ES %d, draw buffers %d, colour attachments %d, GLSL ES 3.00 %s",
-         hardext.esversion, hardext.maxdrawbuffers, hardext.maxcolorattach,
-         hardext.glsl300es ? "yes" : "no");
-    if (hardext.maxdrawbuffers < 2)
-        LOGI("gl4es: one draw buffer only — the game's four-target shaders will fail with"
-             " \"array index out of range\"; LIBGL_ES is %s", getenv("LIBGL_ES"));
+       difference between the game's four-target shaders compiling and "array index out of
+       range '1'". Asked through gl4es' own glGetIntegerv — its getter.c returns
+       hardext.maxdrawbuffers for GL_MAX_DRAW_BUFFERS_ARB — so that this file needs no
+       gl4es header beyond gl4esinit.h (the rest of the build must not see gl4es' GLES
+       headers, see above). */
+    typedef void (*get_integer_fn)(unsigned, int *);
+    get_integer_fn get_integer = (get_integer_fn)(void *)gl4es_GetProcAddress("glGetIntegerv");
+    int draw_buffers = 0, attachments = 0;
+    if (get_integer) {
+        get_integer(0x8825 /* GL_MAX_DRAW_BUFFERS_ARB */, &draw_buffers);
+        get_integer(0x8CDF /* GL_MAX_COLOR_ATTACHMENTS */, &attachments);
+    }
+    const char *es = getenv("LIBGL_ES");
+    LOGI("gl4es: LIBGL_ES=%s, draw buffers %d, colour attachments %d",
+         es ? es : "?", draw_buffers, attachments);
+    if (draw_buffers < 2)
+        LOGI("gl4es: only one draw buffer — a shader that writes gl_FragData[1] will fail"
+             " with \"array index out of range\"");
     /* gl4es has its own switches in the environment (LIBGL_*); the ones that
        matter on a phone are in docs/android.md */
     if (getenv("LIBGL_FB")) LOGI("LIBGL_FB=%s", getenv("LIBGL_FB"));
