@@ -1,0 +1,231 @@
+name: Android
+
+# What this does, and what it honestly cannot do.
+#
+#   checks  — everything that needs no SDK: the GL wrappers, the syntax check of the
+#             whole Android layer (including the JNI argument lists against
+#             NativeGame.kt), the unit tests, the NAME=VALUE parser, gl4es built for
+#             the host with the glue run against a pretend driver, and the app's
+#             Kotlin type-checked against the stubs in app/tools/stubs.
+#   apk     — the real thing: the NDK, CMake, Gradle and the APK, from the same
+#             build.sh and the same game/build.gradle.kts a person would use.
+#
+# The APK carries no game data: the launcher asks for it on the phone, by design
+# (docs/android.md). It also carries no game *code*, because that code is generated
+# from the game by the lifter, and the game cannot be in a public repository. So a
+# GitHub-built APK installs, starts, and asks for the data — it is the build that is
+# being verified here, not a playable game.
+#
+# A playable APK comes from a runner that has the game folder: on a self-hosted
+# runner with game/Buddha.bin.x86 in the workspace, the "Lift the game" step below
+# runs the lifter and the APK is the whole thing. That is also how a person builds it
+# locally (README, docs/android.md).
+#
+# The versions are the ones app/build.gradle.kts and game/build.gradle.kts pin; if
+# they change there, they change here.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'app/**'
+      - 'lift/**'
+      - 'third_party/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Which APK to build (release is unsigned)'
+        type: choice
+        default: debug
+        options: [debug, release]
+      runner:
+        description: 'Runner for the APK job — a self-hosted one can have the game in game/'
+        type: string
+        default: ubuntu-latest
+
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.variant || 'debug' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '17'          # AGP 8.5 needs a JDK 17
+  GRADLE_VERSION: '8.7'       # what app/gradle/wrapper/gradle-wrapper.properties names
+  COMPILE_SDK: '34'
+  BUILD_TOOLS: '34.0.0'
+  NDK: '27.0.12077973'        # game/build.gradle.kts: ndkVersion
+  NDK_CMAKE: '3.22.1'         # game/build.gradle.kts: externalNativeBuild.cmake.version
+  KOTLIN: '2.0.20'            # app/build.gradle.kts: the Kotlin plugin
+
+jobs:
+  checks:
+    name: checks, no SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # the same compiler the app uses, so that the stubs are checked the way the app
+      # will be compiled; without it build.sh skips this step instead of failing
+      - name: kotlinc
+        run: |
+          curl -sSL -o /tmp/kotlin.zip \
+            "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN}/kotlin-compiler-${KOTLIN}.zip"
+          unzip -q /tmp/kotlin.zip -d /tmp
+          echo "/tmp/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "kotlinc: $(/tmp/kotlinc/bin/kotlinc -version 2>&1)"
+
+      # wrappers, syntax check (with the JNI edge), unit tests, env parser, gl4es
+      # against a pretend driver, Kotlin against the stubs
+      - name: host checks
+        run: sh lift/run/android/build.sh check
+
+  apk:
+    name: APK, ${{ inputs.variant || 'debug' }}
+    needs: checks
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    # the NDK build of the whole game is a lot of C; with the lifted game it is the
+    # slow part, without it the SDK and the NDK downloads are
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # The SDK, the NDK and the CMake AGP is told to use. The NDK is a download of a
+      # few hundred megabytes, which is the price of a build here; it is installed
+      # only when it is not there yet.
+      - name: Android SDK, NDK, CMake
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platforms;android-${{ env.COMPILE_SDK }}
+            build-tools;${{ env.BUILD_TOOLS }}
+            ndk;${{ env.NDK }}
+            cmake;${{ env.NDK_CMAKE }}
+
+      - name: gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      # Gradle runs the NDK build through CMake; this is step 1 of build.sh and
+      # nothing else, so the APK job does not repeat the whole host check
+      - name: GL wrappers
+        run: sh lift/run/android/build.sh wrappers
+
+      # The lifted game is made from the game, which a public repository cannot carry.
+      # Without it, an empty table is written instead (an empty import list and no
+      # functions): that is enough for everything else to compile and link, which is
+      # what this job is for. CMake has to be told that this is meant
+      # (-DREQUIRE_GAME=OFF, from -PallowEmptyGame below), so nothing can slip into a
+      # real build by accident.
+      - name: Lift the game, or make do without it
+        id: game
+        run: |
+          if [ -f game/Buddha.bin.x86 ]; then
+            echo "::notice title=game data found::the APK will carry the lifted game"
+            python3 -m venv /tmp/lift
+            /tmp/lift/bin/pip install --quiet capstone pyelftools
+            /tmp/lift/bin/python -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen
+            printf 'lifted: %s files of C\n' "$(ls build/all/gen/*.c | wc -l)"
+            echo "empty=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=no game data::the APK will build with the runtime only (see the note at the top of this workflow)"
+            mkdir -p build/all/gen
+            # (a heredoc would end the YAML block scalar, hence printf)
+            printf '%s\n' \
+              '/* Not the game. Written by the CI job when the game is not in the' \
+              '   workspace (it cannot be: it is not distributable), so that the runtime,' \
+              '   the GL layer, gl4es and the JNI edge still compile and link under the' \
+              '   NDK. The table is empty: the APK starts, asks for the game data, and has' \
+              '   nothing to run. lift/run/android/CMakeLists.txt only accepts this with' \
+              '   -DREQUIRE_GAME=OFF, which is -PallowEmptyGame=true below. */' \
+              '#include "table.h"' \
+              'const Entry g_table[] = {{0, 0, 0}};' \
+              'const unsigned g_count = 0;' \
+              'const char *const g_imports[] = {0};' \
+              > build/all/gen/empty_game.c
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: APK
+        env:
+          VARIANT: ${{ inputs.variant || 'debug' }}
+          EMPTY: ${{ steps.game.outputs.empty }}
+        run: |
+          case "$VARIANT" in
+            release) task=:game:assembleRelease ;;
+            *)       task=:game:assembleDebug ;;
+          esac
+          allow=""
+          if [ "$EMPTY" = "true" ]; then allow="-PallowEmptyGame=true"; fi
+          echo "gradle $task $allow"
+          cd app
+          gradle --no-daemon --stacktrace $allow "$task"
+
+      - name: What came out
+        env:
+          VARIANT: ${{ inputs.variant || 'debug' }}
+        run: |
+          apk="app/game/build/outputs/apk/$VARIANT/game-$VARIANT.apk"
+          test -f "$apk" || { echo "::error::$apk was not made"; exit 1; }
+          ls -l "$apk"
+          unzip -l "$apk" | grep -E 'lib/|classes.dex' || true
+          # the library has to be there, and it has to be the one that needs GL
+          unzip -p "$apk" lib/arm64-v8a/libbrutal.so > /tmp/libbrutal.so \
+            || { echo "::error::no lib/arm64-v8a/libbrutal.so in the APK"; exit 1; }
+          test -s /tmp/libbrutal.so || { echo "::error::libbrutal.so is empty"; exit 1; }
+          ndk="${ANDROID_NDK_ROOT:-${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/$NDK}"
+          readelf="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if [ ! -x "$readelf" ]; then
+            readelf=llvm-readelf
+            command -v "$readelf" >/dev/null || { echo "::error::no llvm-readelf to look at the library with"; exit 1; }
+          fi
+          "$readelf" -d /tmp/libbrutal.so | grep NEEDED
+          for lib in libEGL.so libGLESv2.so libandroid.so liblog.so; do
+            "$readelf" -d /tmp/libbrutal.so | grep -q "$lib" || { echo "::error::libbrutal.so does not need $lib"; exit 1; }
+          done
+          # gl4es is static: it has to be inside this library, not next to it
+          if strings /tmp/libbrutal.so | grep -q 'initialize_gl4es'; then
+            echo "gl4es is linked in"
+          else
+            echo "::warning title=no gl4es::initialize_gl4es is not in the library (was it built with -DGL4ES=OFF?)"
+          fi
+          if ls build/all/gen/code_*.c >/dev/null 2>&1; then
+            echo "the lifted game is in this APK: $(ls build/all/gen/code_*.c | wc -l) files"
+          else
+            echo "::notice title=no game code::this APK has the runtime but not the lifted game"
+          fi
+
+      - name: APK as an artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: brutal-recomp-${{ inputs.variant || 'debug' }}
+          path: app/game/build/outputs/apk/${{ inputs.variant || 'debug' }}/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # when the NDK build fails, Gradle's message says little; the CMake and Ninja
+      # logs it keeps in .cxx say which file and which line
+      - name: Why it failed
+        if: failure()
+        run: |
+          find app/game/.cxx -name '*.log' -o -name '*.txt' 2>/dev/null | head -20
+          for log in $(find app/game/.cxx -name '*.log' 2>/dev/null | head -5); do
+            echo "== $log"
+            tail -n 80 "$log"
+          done

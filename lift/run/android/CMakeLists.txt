@@ -36,11 +36,21 @@ set(GEN "${REPO}/build/all/gen")
 set(FMOD "${REPO}/build/fmod")
 set(WRAPPERS "${REPO}/build/android/wrappers/wrappers.c")
 
-if(NOT EXISTS "${GEN}")
-    message(FATAL_ERROR "no lifted game in ${GEN}: run tools/dev python3 -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen")
-endif()
 if(NOT EXISTS "${WRAPPERS}")
-    message(FATAL_ERROR "no GL wrappers: run lift/run/android/build.sh once (it generates ${WRAPPERS})")
+    message(FATAL_ERROR "no GL wrappers: run lift/run/android/build.sh wrappers (it generates ${WRAPPERS})")
+endif()
+
+# A build without the lifted game still links (the runtime, the GL layer, gl4es and
+# the JNI edge) and produces an APK that starts, asks for the game data and has
+# nothing to run. That is what a CI job can check, because the game cannot be in a
+# public repository; a build for a phone must not get there by accident, so this only
+# happens when it is asked for: -DREQUIRE_GAME=OFF (Gradle: -PallowEmptyGame=true).
+option(REQUIRE_GAME "fail when the lifted game is not in build/all/gen" ON)
+if(NOT EXISTS "${GEN}")
+    if(REQUIRE_GAME)
+        message(FATAL_ERROR "no lifted game in ${GEN}: run tools/dev python3 -P lift/lifter.py emit game/Buddha.bin.x86 --all -o build/all/gen")
+    endif()
+    message(WARNING "no lifted game in ${GEN}: this build is the runtime only (REQUIRE_GAME=OFF)")
 endif()
 
 file(GLOB GEN_SRC "${GEN}/*.c")

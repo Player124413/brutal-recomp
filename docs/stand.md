@@ -39,6 +39,13 @@ ist der gemeinsame Parser für diesen Text und für `gl_env.txt` (das weiterhin 
 einen eigenen Test (`test/env_check.c`, 17 Fälle), weil ein `\r` aus einer Windows-Datei sonst still im
 Wert landet.
 
+Und eine Werkstatt dafür: `.github/workflows/android.yml` prüft auf einem Runner erst alles, was kein SDK
+braucht (`build.sh check`), und baut dann mit JDK 17, SDK 34, NDK 27 und CMake 3.22.1 wirklich das APK —
+inklusive Kontrolle, dass `libbrutal.so` im APK liegt, EGL/GLES als `NEEDED` hat und gl4es mit drin ist.
+Ohne Spiel im Arbeitsverzeichnis (auf GitHub der Normalfall) schreibt der Workflow eine leere Spieltabelle
+und CMake nimmt das nur mit `-DREQUIRE_GAME=OFF` an: das APK installiert und startet, hat aber keinen
+Spielcode. Mit dem Spielordner auf einem selbst gehosteten Runner ist es das vollständige APK.
+
 Offen: das APK bauen und auf Geräten messen. Ohne Messung keine Aussage zu 60 fps — die Rechnung aus den
 PC-Werten (7,4 ms CPU je Bild) lässt 60 fps nur auf schnellen Geräten erwarten.
 

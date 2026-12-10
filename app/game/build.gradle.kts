@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// CMake refuses to build without the lifted game (build/all/gen) unless it is told to
+// (-DREQUIRE_GAME=OFF). That is what a CI build without the game passes
+// (-PallowEmptyGame=true, see .github/workflows/android.yml): it makes an APK with the
+// whole runtime and no game code in it. Read here, at the top, so it is one property
+// and not something looked up inside the android block.
+val allowEmptyGame = findProperty("allowEmptyGame") == "true"
+
 android {
     namespace = "dev.brutal.recomp"
     compileSdk = 34
@@ -24,6 +31,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=none")
+                arguments += listOf("-DREQUIRE_GAME=" + if (allowEmptyGame) "OFF" else "ON")
             }
         }
     }

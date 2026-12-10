@@ -15,6 +15,8 @@
 #
 #   sh lift/run/android/build.sh             everything
 #   sh lift/run/android/build.sh check       everything but Gradle
+#   sh lift/run/android/build.sh wrappers    only the GL wrappers, nothing else: what a
+#                                            CI job that goes straight to Gradle needs
 #
 # The lifted game (build/all/gen) and FMOD (build/fmod) are not made here: they come
 # from the lifter, as for the Switch and Linux builds (see the README).
@@ -34,6 +36,10 @@ fi
 mkdir -p build/android/wrappers
 python3 lift/run/gl/gen_gl.py "$headers/gl.h" "$headers/glext.h" > "$wrappers"
 echo "$(wc -l < "$wrappers") lines, $(grep -c '^IMP(' "$wrappers") wrappers"
+
+if [ "$1" = wrappers ]; then
+    exit 0
+fi
 
 step "syntax check of the Android layer"
 sh lift/run/android/test/check_syntax.sh

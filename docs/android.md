@@ -27,6 +27,37 @@ Der Container aus `tools/container` reicht **nicht**, dort fehlt das Android-SDK
     sh lift/run/android/build.sh          # Wrapper, Syntaxprüfung, Tests, Gradle
     # app/game/build/outputs/apk/debug/game-debug.apk
 
+### Ohne eigenes SDK: GitHub Actions
+
+`.github/workflows/android.yml` baut das APK auf einem Runner — mit demselben `build.sh` und derselben
+`game/build.gradle.kts`, die auch ein Mensch benutzt, nur mit JDK 17, SDK 34, NDK 27 und CMake 3.22.1 aus
+dem Workflow. Zwei Aufgaben:
+
+- **checks** (Sekunden, kein SDK): Wrapper, Syntaxprüfung samt JNI-Argumentlisten, 61 Einheitentests, 17
+  Tests des Schalter-Parsers, gl4es für den Host gegen einen nachgebildeten Treiber, Kotlin gegen die
+  Nachbildungen in `app/tools/stubs` — der ganze `build.sh check`.
+- **apk** (Minuten): SDK, NDK, CMake, Gradle, `:game:assembleDebug` (oder `Release`, unsigniert). Danach
+  wird das Ergebnis geprüft: `libbrutal.so` muss im APK liegen, `libEGL.so`/`libGLESv2.so`/`libandroid.so`/
+  `liblog.so` als `NEEDED` haben, und gl4es muss *in* der Bibliothek stecken (es ist statisch gelinkt).
+  Das APK liegt danach als Artefakt `brutal-recomp-debug` beim Lauf.
+
+**Was ein so gebautes APK kann und was nicht.** Es enthält den Launcher, die ganze native Schicht, gl4es und
+die JNI-Kante — also jede Zeile dieses Ports, übersetzt und gelinkt vom echten NDK. Es enthält aber **keinen
+Spielcode**: der entsteht beim Heben aus der Spieldatei, und die darf in einem öffentlichen Repository nicht
+liegen (und ist vier Gigabyte groß). Ohne sie schreibt der Workflow eine leere Tabelle hin
+(`build/all/gen/empty_game.c`, nur mit `-DREQUIRE_GAME=OFF`, das Gradle über `-PallowEmptyGame=true` setzt):
+das APK installiert, startet, fragt nach den Spieldaten — und hat dann nichts zu starten. Genau dafür ist das
+APK also gut: es beweist, dass die Android-Schicht baut und linkt.
+
+Ein **spielbares** APK kommt aus einem Lauf, in dem der Spielordner im Arbeitsverzeichnis liegt: auf einem
+selbst gehosteten Runner, der `game/Buddha.bin.x86` hat, hebt der Workflow das Spiel selbst (Schritt „Lift the
+game“) und das Artefakt ist das vollständige APK — beim Start des Workflows den Runner als Eingabe `runner`
+angeben. Lokal ist es derselbe Weg wie immer (`sh lift/run/android/build.sh`, siehe oben).
+
+Die Versionen im Workflow (JDK 17, Gradle 8.7, SDK 34, NDK 27.0.12077973, CMake 3.22.1, Kotlin 2.0.20)
+stehen dort in einem `env`-Block und sind dieselben, die `app/build.gradle.kts` und `game/build.gradle.kts`
+festlegen; ändert sich dort etwas, gehört es hierher mit.
+
 Ohne Gradle auf der Kommandozeile: den Ordner `app/` in Android Studio öffnen, es legt den Wrapper und die
 `local.properties` selbst an, und baut mit „Run“. Aufgaben und Varianten:
 

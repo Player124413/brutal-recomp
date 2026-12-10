@@ -46,6 +46,11 @@ of the container:
     sh lift/run/android/build.sh            # wrappers, syntax check, unit tests, Gradle
     # app/game/build/outputs/apk/debug/game-debug.apk
 
+`.github/workflows/android.yml` does the same on a runner when there is no SDK here: one job runs the checks
+that need none, the next builds the APK with the NDK and uploads it. Without the game in the workspace that
+APK has the whole runtime but no lifted game code (the game is not distributable); with the game on a
+self-hosted runner it is the complete thing.
+
 The game data is copied into `Android/data/dev.brutal.recomp/files/game/` on the phone; the launcher says
 where and checks that it is there. `docs/android.md` has the details.
 
