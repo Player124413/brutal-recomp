@@ -107,13 +107,21 @@ jobs:
       - name: Kotlin against the stubs
         run: sh app/tools/check_kotlin.sh
 
-      - name: what the syntax check found
+      # The per-file logs the syntax check leaves behind, and an annotation for each
+      # one with something in it: an annotation is what shows up in the pull request,
+      # and it can be read back through the API where the step log cannot.
+      - name: what the checks found
         if: failure()
         run: |
           for f in build/android-check/*.log; do
+            [ -s "$f" ] || continue
             echo "== $f"
-            tail -n 40 "$f"
+            head -n 20 "$f"
+            head -n 3 "$f" | while IFS= read -r line; do
+              echo "::error file=$f::$line"
+            done
           done
+          echo "::error::a host check failed; the annotations name the file and the line"
 
   apk:
     name: APK, ${{ github.event.inputs.variant || 'debug' }}
