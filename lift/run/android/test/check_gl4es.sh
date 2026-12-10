@@ -23,9 +23,14 @@ glue_inc="-DANDROID -I$GL4ES/include -Ilift/run/android/test/stub -Ilift/run/and
           -Ilift/run/android/gl -Ilift/run/android"
 # the same definitions the CMake target uses
 defs="-DGL4ES=1 -DANDROID -DNOX11 -DNO_GBM -DNOEGL -DNO_LOADER -DNO_INIT_CONSTRUCTOR
-      -DSTATICLIB -DDEFAULT_ES=2 -DUSE_ANDROID_LOG"
+      -DSTATICLIB -DDEFAULT_ES=3 -DUSE_ANDROID_LOG"
 
 mkdir -p "$out/obj"
+# Recompile when target flags change, not just when vendored source timestamps do.
+if [ "$(cat "$out/definitions" 2>/dev/null)" != "$defs" ]; then
+    rm -f "$out"/obj/*.o
+    printf '%s' "$defs" > "$out/definitions"
+fi
 for f in "$GL4ES"/src/gl/*.c "$GL4ES"/src/gl/math/*.c "$GL4ES"/src/gl/wrap/*.c "$GL4ES"/src/glx/hardext.c; do
     o="$out/obj/$(echo "$f" | tr '/' '_' | sed 's/\.c$/.o/')"
     if [ ! -f "$o" ] || [ "$f" -nt "$o" ]; then
@@ -36,7 +41,7 @@ ar rcs "$out/libgl4es.a" "$out"/obj/*.o
 
 $CC -std=gnu11 -c -O1 -w $defs $glue_inc -o "$out/glue.o" lift/run/android/gl4es_glue.c
 $CC -std=gnu11 -O1 -w -DANDROID -Ilift/run/android/test/khronos -Ilift/run/android/test/stub \
-    -Ilift/run/android/include \
+    -Ilift/run/android/include -Ithird_party/gl4es/src -Ithird_party/gl4es/include \
     -o "$out/gl4es_check" lift/run/android/test/gl4es/gl4es_check.c \
     lift/run/android/test/gl4es/fake_gles.c "$out/glue.o" "$out/libgl4es.a" -lm
 

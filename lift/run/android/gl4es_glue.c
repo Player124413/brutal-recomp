@@ -9,7 +9,9 @@
 #include "gl4es_glue.h"
 
 #define TAG "brutal-gl4es"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+/* log.txt redirects stderr, not Android's logcat buffer. Keep diagnostics in both. */
+#define LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__); \
+    fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } while (0)
 
 #ifdef GL4ES
 
@@ -57,7 +59,7 @@ int android_gl4es_enabled(void) {
 /* Which GLES the driver really is, told to gl4es before it starts.
  *
  * gl4es decides at initialisation what the hardware can do from LIBGL_ES (init.c), and
- * our CMake target compiles it with DEFAULT_ES=2 while the context is ES 3.00
+ * our CMake target compiles it with DEFAULT_ES=3 while the context is ES 3.00
  * (gl/real.c asks for EGL_CONTEXT_CLIENT_VERSION 3). On a driver whose context is ES 3
  * that matters: GL_EXT_draw_buffers is *core* in ES 3.00 and is therefore not in the
  * extension string, gl4es only counts it there or through its "ES 3 or newer" branch
@@ -110,6 +112,8 @@ int android_gl4es_init(void) {
     }
     set_getprocaddress(get_proc);
     set_getmainfbsize(get_main_fb_size);
+    /* This gl4es revision only accepts 1 and 2 explicitly in LIBGL_ES; 3 takes
+       its DEFAULT_ES branch. CMake must therefore set DEFAULT_ES=3 as well. */
     choose_es_level();
     initialize_gl4es();
     inited = 1;

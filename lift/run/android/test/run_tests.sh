@@ -20,3 +20,11 @@ $CC $FLAGS -o "$out/env" \
     lift/run/android/test/env_check.c \
     lift/run/android/env.c
 "$out/env"
+
+# Real GL bridge's 32-bit pointer outputs and shadow mappings, without a driver.
+$CC $FLAGS -Wno-unused-function -ffunction-sections -fdata-sections \
+    -DGUEST_BASE=0x2000000000ull \
+    -Ilift/run/android/test/khronos -Ilift/run/android/include \
+    -Ilift/run -Ilift/runtime -Ilift/test \
+    lift/run/android/test/pointer_check.c -Wl,--gc-sections -o "$out/pointers"
+"$out/pointers"

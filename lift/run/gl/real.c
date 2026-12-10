@@ -266,13 +266,13 @@ IMP(glShaderSourceARB) { GL_VIA_THREAD(glShaderSourceARB); GL_COUNTED("glShaderS
    buffer since went through the copy) or when the contents are undefined (fresh: glBufferData without data).
    What changes buffers on the card's side (see BUFFERS in gen_gl.py) calls gl_buffers_changed(). */
 enum { BUFFERS = 1 << 18 };
-static struct { u32 copy, size, offset, length, written, real_size, usage, quick; unsigned known, fresh; } maps[BUFFERS];
+static struct { u32 copy, size, offset, length, written, real_size, usage, quick, mapped; unsigned known, fresh; } maps[BUFFERS];
 static unsigned buffer_epoch = 1;
 static unsigned long long map_count, map_reads, map_read_bytes, map_written_bytes, map_wrong;
 void gl_buffers_changed(void) { __atomic_add_fetch(&buffer_epoch, 1, __ATOMIC_RELAXED); }
 void gl_buffers_deleted(GLsizei n, const GLuint *ids) {
     for (GLsizei i = 0; i < n; i++)
-        if (ids[i] < BUFFERS) maps[ids[i]].known = maps[ids[i]].fresh = maps[ids[i]].real_size = 0;
+        if (ids[i] < BUFFERS) maps[ids[i]].known = maps[ids[i]].fresh = maps[ids[i]].real_size = maps[ids[i]].mapped = 0;
 }
 void gl_map_report(unsigned frames) {
     if (!map_count) return;
@@ -325,6 +325,7 @@ static u32 map(GLenum target, u32 offset, u32 length, int keep, int write) {
         free(real);
     }
     maps[id].offset = offset; maps[id].length = length; maps[id].written = write;
+    maps[id].mapped = 1;
     return maps[id].copy + offset;
 }
 static void write_back(GLenum target, GLuint id, u32 offset, u32 length) {
@@ -340,7 +341,7 @@ static void buffer_data(Cpu *c) { /* target, size, data, usage */
     if (!id) return;
     unsigned now = __atomic_load_n(&buffer_epoch, __ATOMIC_RELAXED);
     maps[id].known = maps[id].fresh = 0;
-    maps[id].real_size = A(1); maps[id].usage = A(3);
+    maps[id].real_size = A(1); maps[id].usage = A(3); maps[id].mapped = 0;
     if (!A(2)) maps[id].fresh = now; /* contents undefined */
     else if (maps[id].copy && A(1) <= maps[id].size) { memcpy(host_ptr(maps[id].copy), P(2), A(1)); maps[id].known = now; }
 }
@@ -358,6 +359,26 @@ IMP(glBufferData) { GL_VIA_THREAD(glBufferData); GL_COUNTED("glBufferData"); buf
 IMP(glBufferDataARB) { GL_VIA_THREAD(glBufferDataARB); GL_COUNTED("glBufferDataARB"); buffer_data(c); }
 IMP(glBufferSubData) { GL_VIA_THREAD(glBufferSubData); GL_COUNTED("glBufferSubData"); buffer_sub_data(c); if (gl_check) gl_checked("glBufferSubData"); }
 IMP(glBufferSubDataARB) { GL_VIA_THREAD(glBufferSubDataARB); GL_COUNTED("glBufferSubDataARB"); buffer_sub_data(c); }
+/* These void** queries need a 32-bit guest result, never a host-sized store.
+   Buffer maps are guest shadow copies, not the driver's mapping. */
+static void buffer_pointer(Cpu *c) {
+    if (A(1) != GL_BUFFER_MAP_POINTER) return;
+    GLuint id = bound_buffer(A(0));
+    wr32(A(2), id && maps[id].mapped ? maps[id].copy + maps[id].offset : 0);
+}
+IMP(glGetBufferPointerv) { GL_VIA_THREAD(glGetBufferPointerv); buffer_pointer(c); }
+IMP(glGetBufferPointervARB) { GL_VIA_THREAD(glGetBufferPointervARB); buffer_pointer(c); }
+static void attrib_pointer(Cpu *c) {
+    REAL(glGetVertexAttribPointerv);
+    if (A(1) != GL_VERTEX_ATTRIB_ARRAY_POINTER) return;
+    void *pointer = 0;
+    fp(A(0), A(1), &pointer);
+    uintptr_t value = (uintptr_t)pointer;
+    wr32(A(2), value < 0x08000000u ? (u32)value : guest_address(pointer));
+}
+IMP(glGetVertexAttribPointerv) { GL_VIA_THREAD(glGetVertexAttribPointerv); attrib_pointer(c); }
+IMP(glGetVertexAttribPointervARB) { GL_VIA_THREAD(glGetVertexAttribPointervARB); attrib_pointer(c); }
+
 static void map_whole(Cpu *c) { /* target, access */
     RET(map(A(0), 0, ~0u, 1, A(1) != GL_READ_ONLY));
 }
@@ -387,6 +408,7 @@ static int quick_map(Cpu *c) { /* target, offset, length, access */
     }
     if (access & GL_MAP_INVALIDATE_BUFFER_BIT) maps[id].fresh = __atomic_load_n(&buffer_epoch, __ATOMIC_RELAXED);
     maps[id].offset = A(1); maps[id].length = A(2); maps[id].written = (access & GL_MAP_WRITE_BIT) != 0;
+    maps[id].mapped = 1;
     maps[id].quick = access & GL_MAP_INVALIDATE_BUFFER_BIT ? 2 : 1;
     map_count++;
     RET(maps[id].copy + A(1));
@@ -413,7 +435,7 @@ static int quick_unmap(Cpu *c) { /* target */
         }
         map_written_bytes += maps[id].length;
     }
-    maps[id].written = 0;
+    maps[id].written = maps[id].mapped = 0;
     RET(1);
     return 1;
 }
@@ -430,7 +452,7 @@ IMP(glMapBufferRange) { /* target, offset, length, access */
 static void unmap(Cpu *c) {
     GLuint id = bound_buffer(A(0));
     if (id && maps[id].written) write_back(A(0), id, maps[id].offset, maps[id].length);
-    if (id) maps[id].written = maps[id].quick = 0;
+    if (id) maps[id].written = maps[id].quick = maps[id].mapped = 0;
     RET(1);
 }
 IMP(glUnmapBuffer) {
@@ -441,6 +463,53 @@ IMP(glUnmapBufferARB) { GL_VIA_THREAD(glUnmapBufferARB); GL_COUNTED("glUnmapBuff
 IMP(glFlushMappedBufferRange) { GL_VIA_THREAD(glFlushMappedBufferRange); GL_COUNTED("glFlushMappedBufferRange"); /* target, offset into the mapping, length */
     GLuint id = bound_buffer(A(0));
     if (id) write_back(A(0), id, maps[id].offset + A(1), A(2));
+}
+
+/* EXT direct-state maps must use the same guest copies as target-based maps.
+   Temporarily bind ARRAY_BUFFER (not ELEMENT_ARRAY_BUFFER, which changes a VAO),
+   then restore it before returning to the game/cache. Runs only on the GL worker. */
+static GLuint named_bind(GLuint id) {
+    GLint previous = 0;
+    glGetIntegerv_(GL_ARRAY_BUFFER_BINDING, &previous);
+    HOST(glBindBuffer, GL_ARRAY_BUFFER, id);
+    return previous;
+}
+IMP(glMapNamedBufferEXT) {
+    GL_VIA_THREAD(glMapNamedBufferEXT);
+    GLuint previous = named_bind(A(0));
+    RET(map(GL_ARRAY_BUFFER, 0, ~0u, 1, A(1) != GL_READ_ONLY));
+    HOST(glBindBuffer, GL_ARRAY_BUFFER, previous);
+}
+IMP(glMapNamedBufferRangeEXT) {
+    GL_VIA_THREAD(glMapNamedBufferRangeEXT);
+    GLuint previous = named_bind(A(0));
+    int discard = A(3) & (GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    RET(map(GL_ARRAY_BUFFER, A(1), A(2), !discard, (A(3) & GL_MAP_WRITE_BIT) != 0));
+    HOST(glBindBuffer, GL_ARRAY_BUFFER, previous);
+}
+IMP(glUnmapNamedBufferEXT) {
+    GL_VIA_THREAD(glUnmapNamedBufferEXT);
+    GLuint id = A(0), previous = named_bind(id);
+    if (id < BUFFERS && maps[id].mapped) {
+        if (maps[id].written) write_back(GL_ARRAY_BUFFER, id, maps[id].offset, maps[id].length);
+        maps[id].written = maps[id].mapped = maps[id].quick = 0;
+        RET(1);
+    } else RET(0);
+    HOST(glBindBuffer, GL_ARRAY_BUFFER, previous);
+}
+IMP(glFlushMappedNamedBufferRangeEXT) {
+    GL_VIA_THREAD(glFlushMappedNamedBufferRangeEXT);
+    GLuint id = A(0);
+    if (id >= BUFFERS || !maps[id].mapped || (u64)A(1) + A(2) > maps[id].length) return;
+    GLuint previous = named_bind(id);
+    write_back(GL_ARRAY_BUFFER, id, maps[id].offset + A(1), A(2));
+    HOST(glBindBuffer, GL_ARRAY_BUFFER, previous);
+}
+IMP(glGetNamedBufferPointervEXT) {
+    GL_VIA_THREAD(glGetNamedBufferPointervEXT);
+    if (A(1) != GL_BUFFER_MAP_POINTER) return;
+    GLuint id = A(0);
+    wr32(A(2), id < BUFFERS && maps[id].mapped ? maps[id].copy + maps[id].offset : 0);
 }
 
 /* Sync objects are 64 bit pointers on the host; the game holds an index. */
@@ -482,6 +551,7 @@ static void multi_draw(Cpu *c, int base) { /* mode, counts, type, indices, n, ba
     }
 }
 IMP(glMultiDrawElements) { GL_VIA_THREAD(glMultiDrawElements); GL_COUNTED("glMultiDrawElements"); multi_draw(c, 0); }
+IMP(glMultiDrawElementsEXT) { GL_VIA_THREAD(glMultiDrawElementsEXT); GL_COUNTED("glMultiDrawElementsEXT"); multi_draw(c, 0); }
 IMP(glMultiDrawElementsBaseVertex) { GL_VIA_THREAD(glMultiDrawElementsBaseVertex); GL_COUNTED("glMultiDrawElementsBaseVertex"); multi_draw(c, 1); }
 
 /* GLX, as far as the game and GLEW ask */

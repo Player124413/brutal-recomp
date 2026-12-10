@@ -7,7 +7,9 @@ import sys
 # handwritten in real.c
 SPECIAL = set("""glGetString glGetStringi glShaderSource glShaderSourceARB glMapBuffer glMapBufferARB
     glMapBufferRange glBufferData glBufferDataARB glBufferSubData glBufferSubDataARB glUnmapBuffer glUnmapBufferARB glFlushMappedBufferRange glFenceSync glClientWaitSync
-    glWaitSync glDeleteSync glMultiDrawElements glMultiDrawElementsBaseVertex""".split())
+    glWaitSync glDeleteSync glMultiDrawElements glMultiDrawElementsEXT glMultiDrawElementsBaseVertex
+    glMapNamedBufferEXT glMapNamedBufferRangeEXT glUnmapNamedBufferEXT glFlushMappedNamedBufferRangeEXT
+    glGetNamedBufferPointervEXT glGetBufferPointerv glGetBufferPointervARB glGetVertexAttribPointerv glGetVertexAttribPointervARB""".split())
 # cache.c has a filter gl_skip_<name> for these (and for their ARB and EXT twins): a call which changes nothing is
 # left out
 FILTERS = set("""glActiveTexture glBindTexture glTexParameteri glUseProgram glUniform1i glUniform4fv glBindBuffer

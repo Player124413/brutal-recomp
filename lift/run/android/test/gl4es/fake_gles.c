@@ -33,11 +33,20 @@ static const GLubyte *fake_glGetString(GLenum name) {
     }
     return (const GLubyte *)"";
 }
-static void fake_glGetIntegerv(GLenum pname, GLint *data) { (void)pname; if (data) for (int i = 0; i < 16; i++) data[i] = 16; BUMP_CALLS; }
-static void fake_glGetFloatv(GLenum pname, GLfloat *data) { (void)pname; if (data) for (int i = 0; i < 16; i++) data[i] = 1.0f; BUMP_CALLS; }
-static void fake_glGetBooleanv(GLenum pname, GLubyte *data) { (void)pname; if (data) for (int i = 0; i < 16; i++) data[i] = 1; BUMP_CALLS; }
+static void fake_glGetIntegerv(GLenum pname, GLint *data) { (void)pname; if (data) for (int i = 0; i < ((pname == 0x0BA2 || pname == 0x0C10) ? 4 : (pname == 0x0D3A ? 2 : 1)); i++) data[i] = 4; BUMP_CALLS; }
+static void fake_glGetFloatv(GLenum pname, GLfloat *data) { (void)pname; if (data) for (int i = 0; i < (pname == 0x846E ? 2 : 1); i++) data[i] = 1.0f; BUMP_CALLS; }
+static void fake_glGetBooleanv(GLenum pname, GLubyte *data) { (void)pname; if (data) for (int i = 0; i < 1; i++) data[i] = 1; BUMP_CALLS; }
+
+static GLenum fake_glGetError(void) { return 0; }
+static GLuint fake_glCreateShader(GLenum type) { (void)type; return 1; }
+static void fake_glGetShaderiv(GLuint shader, GLenum pname, GLint *value) {
+    (void)shader; (void)pname; *value = 0; /* no optional GLSL dialects */
+}
 
 static const struct { const char *name; void *fn; } table[] = {
+    {"glGetError", (void *)fake_glGetError},
+    {"glCreateShader", (void *)fake_glCreateShader},
+    {"glGetShaderiv", (void *)fake_glGetShaderiv},
     {"glGetString", (void *)fake_glGetString},
     {"glGetIntegerv", (void *)fake_glGetIntegerv},
     {"glGetFloatv", (void *)fake_glGetFloatv},

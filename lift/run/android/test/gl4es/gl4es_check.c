@@ -28,6 +28,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <EGL/egl.h>
+#include "glx/hardext.h"
+#include "gl/shaderconv.h"
 
 void *fake_eglGetProcAddress(const char *name);
 int fake_calls(void);
@@ -151,6 +153,20 @@ int main(int argc, char **argv) {
     ok(gl4es_es_level("OpenGL ES-CM 1.1") == 2, "ES 1.1 is never passed on as 1");
     ok(gl4es_es_level(0) == 2, "a driver that says nothing gets ES 2.0");
 
+    have_context = 1;
+    ok(android_gl4es_init() == 1, "initialise with a current ES3 context");
+    typedef void (*get_integer_fn)(unsigned, int *);
+    get_integer_fn get_integer = (get_integer_fn)android_gl4es_address("glGetIntegerv");
+    int buffers = 0;
+    if (get_integer) get_integer(0x8825, &buffers);
+    ok(buffers > 1, "GL query reports multiple draw buffers");
+    ok(hardext.esversion == 3 && hardext.maxdrawbuffers == 4 && hardext.maxcolorattach == 4,
+       "full init keeps ES3 and four targets inside the shader converter");
+    shaderconv_need_t need = {0};
+    char *shader = ConvertShader("void main() { gl_FragData[0]=vec4(1.0); gl_FragData[3]=vec4(0.0); }", 0, &need);
+    ok(shader && strstr(shader, "#extension GL_EXT_draw_buffers"),
+       "full init enables MRT in actual converted shader");
+    free(shader);
     printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

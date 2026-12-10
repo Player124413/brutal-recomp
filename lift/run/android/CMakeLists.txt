@@ -107,7 +107,7 @@ if(GL4ES)
         "${GL4ES_DIR}/src/glx")
     target_compile_definitions(gl4es PRIVATE
         ANDROID NOX11 NO_GBM NOEGL NO_LOADER NO_INIT_CONSTRUCTOR STATICLIB
-        DEFAULT_ES=2 USE_ANDROID_LOG)
+        DEFAULT_ES=3 USE_ANDROID_LOG)
     target_compile_options(gl4es PRIVATE -std=gnu11 -funwind-tables -w)
     set_target_properties(gl4es PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_link_libraries(gl4es PRIVATE log)

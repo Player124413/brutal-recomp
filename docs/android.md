@@ -187,8 +187,8 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
   `make_current()` in `gl/real.c`), weil gl4es beim Start den Treiber abfragt. Die Namen, die das Spiel
   beim Laden auflöst, beantwortet vorher schon die statische Tabelle von gl4es.
 - **gl4es erfährt, welche GLES der Kontext wirklich ist.** Der Kontext wird mit
-  `EGL_CONTEXT_CLIENT_VERSION 3` angefordert (`gl/real.c`), gl4es ist aber mit `DEFAULT_ES=2`
-  gebaut — und der Unterschied ist auf einem ES-3-Treiber nicht kosmetisch: `GL_EXT_draw_buffers`
+  `EGL_CONTEXT_CLIENT_VERSION 3` angefordert (`gl/real.c`), gl4es war aber mit `DEFAULT_ES=2`
+  gebaut (jetzt `DEFAULT_ES=3`) — und der Unterschied ist auf einem ES-3-Treiber nicht kosmetisch: `GL_EXT_draw_buffers`
   ist in ES 3.00 **Kern** und steht deshalb nicht in der Erweiterungsliste, gl4es zählt es nur über
   seinen „ES 3 oder neuer“-Zweig (`hardext.c`), und mit „ES 2“ bleibt `hardext.maxdrawbuffers` auf 1.
   Daran hängen in `shaderconv.c` zwei Dinge: ob `gl_FragData` erlaubt wird und ob
@@ -197,7 +197,10 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
   `gl_FragData` auf die Zahl der Puffer bemisst — antwortet
   `ERROR: 0:120: '[' : array index out of range '1'` und übersetzt gar nichts. Genau das stand im
   Journal vom Telefon — achtmal, in verschiedenen Zeilen des übersetzten Shaders.
-  Deshalb setzt die Klebeschicht vor `initialize_gl4es()` `LIBGL_ES` aus `GL_VERSION` des aktuellen
+  Wichtig: Diese gl4es-Revision akzeptiert für `LIBGL_ES` ausdrücklich nur 1 und 2;
+  der Wert 3 benutzt `DEFAULT_ES`. Deshalb müssen **auch die Compilerflags** 3 vorgeben.
+  Nur die Umgebungsvariable zu setzen hat den Fehler nicht behoben.
+  Die Klebeschicht setzt vor `initialize_gl4es()` `LIBGL_ES` aus `GL_VERSION` des aktuellen
   Kontexts (`3` für ES 3.x, `2` sonst), wenn es nicht schon gesetzt ist. Im Journal steht dann
   `gl4es: LIBGL_ES=3 (the driver says 'OpenGL ES 3.2 v1.r32p1')`. Ein eigener Wert in `gl_env.txt`
   gewinnt; wenn ein Treiber mit `LIBGL_ES=3` etwas falsch macht, ist `LIBGL_ES=2` der Rückweg.

@@ -1,5 +1,41 @@
 # Stand (2026-12-10)
 
+## Vollständiges Telefonjournal: ES3-Auswahl und Pointer-ABI, 2026-12-10
+
+Das exportierte Journal enthält 629869 Zeilen, Shader-Compilerfehler und 13
+unaufgelöste GL-Namen. Es wird nicht ins Repository übernommen.
+Der Nullaufruf endet weiterhin bei Rückkehradresse `094d70fa`; welche der fehlenden
+Funktionen dort aufgerufen wird, ist ohne passenden Gastcode nicht belegt.
+
+Die frühere ES3-Korrektur war unvollständig: `gl/init.c` akzeptiert `LIBGL_ES=3`
+nicht direkt, sondern fällt auf `DEFAULT_ES` zurück. CMake und Hosttest bauen jetzt
+mit `DEFAULT_ES=3`. Ein neuer Test führt erstmals die komplette Initialisierung
+gegen einen ES3-Testtreiber ohne Draw-Buffer-Extensionstring durch und prüft die
+**internen** Hardwarewerte sowie den danach konvertierten MRT-Shader. Mit den alten
+Flags schlägt er fehl (interne Pufferzahl 1, keine MRT-Direktive), mit den neuen
+besteht er (vier Ziele und MRT-Direktive). Eine reine glGetIntegerv-Abfrage hätte
+das nicht gefunden: sie kann den Treiberwert statt des Konverterzustands liefern.
+Die Testtreiber-Getter überschreiben zudem nicht mehr 16 Elemente bei Skalarabfragen.
+
+Die Glue-Meldungen gingen bisher nur an logcat. Sie werden jetzt zusätzlich nach
+stderr und damit ins exportierte Journal geschrieben. Ihr Fehlen war kein Beweis
+für eine übersprungene Initialisierung im GL-Thread.
+
+Handgeschriebene Wrapper ergänzen `glGetBufferPointerv` und
+`glGetVertexAttribPointerv` (jeweils auch ARB), `glGetNamedBufferPointervEXT`,
+`glMapNamedBufferEXT`, `glMapNamedBufferRangeEXT` sowie die zugehörigen EXT-Unmap-
+und Flush-Funktionen. Pointer-Ausgaben schreiben exakt vier Byte ins Gastziel;
+Buffer-Abfragen liefern die Gastkopie, nicht einen Hostpointer. Named-Maps benutzen
+dieselben Schattenkopien wie normale Maps und stellen die Array-Buffer-Bindung wieder her.
+`glMultiDrawElementsEXT` benutzt denselben Pfad wie die Core-Variante.
+Ein Hosttest prüft Pointer/Offset-Rückübersetzung, eine benachbarte Schutzmarke,
+Mapping, Writeback, Unmap und die wiederhergestellte Bindung. Syntaxprüfung,
+61 Übersetzer- und 17 Umgebungstests sowie die gl4es-Tests bestehen.
+
+Das sind konkrete Korrekturen, aber kein nachgewiesener erfolgreicher Telefonstart:
+insbesondere ist die Zuordnung des Nullaufrufs weiter offen. Die vendorte gl4es-Kopie
+bleibt unverändert. Kein Spielcode oder Spielinhalt wird eingecheckt.
+
 ## Nullaufruf nach dem Shader-Dump, 2026-12-10
 
 Der neue Telefonausschnitt endet erneut bei Ziel `00000000`, Rückkehradresse
