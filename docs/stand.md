@@ -1,5 +1,22 @@
 # Stand (2026-12-10)
 
+## Nullaufruf nach dem Shader-Dump, 2026-12-10
+
+Der neue Telefonausschnitt endet erneut bei Ziel `00000000`, Rückkehradresse
+`094d70fa`. Der davor ausgegebene Shader schreibt nur `gl_FragData[0]`;
+der Ausschnitt enthält keine Compilerfehlermeldung und beweist keinen Zusammenhang
+zwischen Shader und Absturz. Die Ursache des Nullzeigers bleibt offen.
+
+Die echte GL-Brücke protokolliert jetzt fehlende Gast-Funktionsnamen samt
+anfragender Gastadresse. Auch abgelehnte `dlopen`-/`dlsym`-Anfragen werden
+protokolliert; ein unbekannter indirekter Aufruf gibt zusätzlich die Gastregister aus.
+Die Rückgabewerte bleiben unverändert, fehlende Funktionen werden nicht durch
+No-op-Stubs ersetzt. Das ist Diagnose, keine Behebung des Absturzes.
+Syntaxprüfung einschließlich GL-Brücke sowie 61 Übersetzer- und 17 Umgebungstests
+bestehen auf dem Host. Ein erfolgreicher Telefonstart ist weiterhin nicht belegt.
+Für die Zuordnung wird das vollständige Journal eines neuen APK mit Spiel benötigt,
+nicht nur das Ende des Shader-Dumps.
+
 ## Shader-Fehler, zweiter Blick: es sind die vier Ziele, 2026-12-10 (Telefon)
 
 Das Journal vom Telefon zeigt denselben Fehler viele Male, aber jetzt mit einem Muster:

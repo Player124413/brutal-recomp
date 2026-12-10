@@ -78,11 +78,16 @@ void audio_write(const s16 *samples, unsigned frames) {
 #define ALSA_HANDLE 0xa15a0001u
 IMP(dlopen) {
     const char *name = A(0) ? S(0) : "";
-    RET(!strncmp(name, "libasound.so", 12) ? ALSA_HANDLE : 0);
+    int supported = !strncmp(name, "libasound.so", 12);
+    if (!supported) fprintf(stderr, "dlopen: unavailable library %s (requested from %08x)\n",
+                            name, rd32(c->sp.e));
+    RET(supported ? ALSA_HANDLE : 0);
 }
 IMP(dlsym) {
     const char *name = S(1);
     Import fn = A(0) == ALSA_HANDLE && !strncmp(name, "snd_", 4) ? find_import(name) : 0;
+    if (!fn) fprintf(stderr, "dlsym: unresolved %s (handle %08x, requested from %08x)\n",
+                     name, A(0), rd32(c->sp.e));
     RET(fn ? fake_function(name, fn) : 0);
 }
 IMP(dlclose) { RET(0); }

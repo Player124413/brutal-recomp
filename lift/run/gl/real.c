@@ -486,8 +486,11 @@ IMP(glMultiDrawElementsBaseVertex) { GL_VIA_THREAD(glMultiDrawElementsBaseVertex
 
 /* GLX, as far as the game and GLEW ask */
 IMP(glXGetProcAddressARB) {
-    Import fn = find_import(S(0));
-    RET(fn ? fake_function(S(0), fn) : 0);
+    const char *name = S(0);
+    Import fn = find_import(name);
+    if (!fn) fprintf(stderr, "gl: unresolved guest function %s (requested from %08x)\n",
+                     name, rd32(c->sp.e));
+    RET(fn ? fake_function(name, fn) : 0);
 }
 IMP(glXQueryVersion) { wr32(A(1), 1); wr32(A(2), 4); RET(1); }
 IMP(glXGetClientString) { static u32 s; if (!s) s = keep((const GLubyte *)""); RET(s); }

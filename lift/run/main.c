@@ -154,7 +154,13 @@ void guest_indirect(Cpu *c, u32 target) {
         return;
     }
     const Entry *e = find(target);
-    if (!e) die(c, "indirect call to unknown target %08x (return %08x)", target, rd32(c->sp.e));
+    if (!e) {
+        fprintf(stderr, "guest registers: eax %08x ebx %08x ecx %08x edx %08x\n"
+                        "                 esi %08x edi %08x ebp %08x esp %08x\n",
+                c->a.e, c->bx.e, c->c.e, c->d.e,
+                c->si.e, c->di.e, c->bp.e, c->sp.e);
+        die(c, "indirect call to unknown target %08x (return %08x)", target, rd32(c->sp.e));
+    }
     e->fn(c);
 }
 void guest_trap(Cpu *c, u32 addr) { die(c, "trap at %08x", addr); }
