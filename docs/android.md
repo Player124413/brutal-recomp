@@ -186,6 +186,24 @@ Wie gl4es hier eingebunden ist, ist wichtig für den Rest des Ports:
 - **gestartet wird es erst, wenn ein Kontext current ist** (`android_gl4es_init()`, aufgerufen aus
   `make_current()` in `gl/real.c`), weil gl4es beim Start den Treiber abfragt. Die Namen, die das Spiel
   beim Laden auflöst, beantwortet vorher schon die statische Tabelle von gl4es.
+- **gl4es erfährt, welche GLES der Kontext wirklich ist.** Der Kontext wird mit
+  `EGL_CONTEXT_CLIENT_VERSION 3` angefordert (`gl/real.c`), gl4es ist aber mit `DEFAULT_ES=2`
+  gebaut — und der Unterschied ist auf einem ES-3-Treiber nicht kosmetisch: `GL_EXT_draw_buffers`
+  ist in ES 3.00 **Kern** und steht deshalb nicht in der Erweiterungsliste, gl4es zählt es nur über
+  seinen „ES 3 oder neuer“-Zweig (`hardext.c`), und mit „ES 2“ bleibt `hardext.maxdrawbuffers` auf 1.
+  Daran hängen in `shaderconv.c` zwei Dinge: ob `gl_FragData` erlaubt wird und ob
+  `#extension GL_EXT_draw_buffers : enable` in den Shader kommt. Bei einer Puffergröße tut es
+  keins von beidem, der Shader geht trotzdem mit `gl_FragData[1]` an den Treiber, und Adreno — das
+  `gl_FragData` auf die Zahl der Puffer bemisst — antwortet
+  `ERROR: 0:120: '[' : array index out of range '1'` und übersetzt gar nichts. Genau das stand im
+  Journal vom Telefon, achtmal in einem Shader.
+  Deshalb setzt die Klebeschicht vor `initialize_gl4es()` `LIBGL_ES` aus `GL_VERSION` des aktuellen
+  Kontexts (`3` für ES 3.x, `2` sonst), wenn es nicht schon gesetzt ist. Im Journal steht dann
+  `gl4es: LIBGL_ES=3 (the driver says 'OpenGL ES 3.2 v1.r32p1')`. Ein eigener Wert in `gl_env.txt`
+  gewinnt; wenn ein Treiber mit `LIBGL_ES=3` etwas falsch macht, ist `LIBGL_ES=2` der Rückweg.
+  Auf dem Entwicklungsrechner ist davon nur die Abbildung geprüft (`gl4es_es_level()`, in
+  `test/check_gl4es.sh`), nicht das Verhalten eines echten Treibers.
+
 - **`gl_address()` fragt gl4es zuerst**, dann den Treiber. Was gl4es nicht kennt (reines GLES 3.0 wie
   `glBlitFramebuffer`), kommt unverändert vom Treiber — es geht also nichts verloren, was vorher ging.
 
@@ -242,6 +260,7 @@ den Einstellungen des Launchers gelesen, gewinnt also gegen sie:
     LIBGL_VERTEXFOG=1  # Nebel je Vertex statt je Pixel
     LIBGL_FPS=1        # gl4es zählt selbst mit (zusätzlich zum Launcher-Zähler)
     LIBGL_SILENTSTUB=0 # die Namen mitschreiben, die gl4es nicht kennt
+    LIBGL_ES=2         # gl4es sagen, es sei ES 2.0 — die Klebeschicht setzt das selbst aus GL_VERSION
 
 Die erste Gruppe sind unsere Schalter, die zweite die von gl4es (`LIBGL_*`); es gibt dort noch ein paar
 Dutzend mehr (siehe `USAGE.md` im gl4es-Verzeichnis). `LIBGL_FB` ist der interessanteste: der Standard ist

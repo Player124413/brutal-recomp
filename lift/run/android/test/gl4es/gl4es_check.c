@@ -11,6 +11,9 @@
  *    driver for it instead.
  *  - GL4ES=0 turns the whole thing off, which is the switch back to the built-in
      emulation (gl/compat.c).
+ *  - the glue tells gl4es which GLES the context is (gl4es_es_level, gl4es_glue.h): on
+     "ES 2" gl4es leaves the draw buffers at one, and gl_FragData[1] then dies in the
+     driver with "array index out of range '1'" — the phone log's shader error.
  *
  * The ARB program entry points are deliberately *not* in the list: gl4es only
  * answers those once it has seen the driver (hardext.esversion > 1, gl_lookup.c),
@@ -47,6 +50,7 @@ int android_window_draw_size(int *w, int *h) { *w = 1600; *h = 720; return 0; }
 
 /* the glue */
 int android_gl4es_enabled(void);
+int gl4es_es_level(const char *version);
 int android_gl4es_init(void);
 void *android_gl4es_address(const char *name);
 void android_gl4es_pre_swap(void);
@@ -134,8 +138,19 @@ int main(int argc, char **argv) {
     ok(android_gl4es_address("glProgramEnvParameter4fvARB") == 0,
        "ARB program parameters are answered after init, not before");
 
-    /* With a context the initialisation would run; the driver here is a pretend one,
-       so that part is checked by the phone, not here (docs/android.md). */
+    /* Which GLES the glue tells gl4es (gl4es_es_level, gl4es_glue.h). gl4es built for
+       Android assumes ES 1.1 when nobody says otherwise, and on 1.1 it tells the game
+       "OpenGL 1.5" and does not count the draw buffers, so a shader that writes
+       gl_FragData[1] is compiled into a driver that sizes the array to one element:
+       "array index out of range '1'" in the phone log. The glue fills in what the
+       context says. The full initialisation that consumes it needs a real driver and
+       is checked on the phone (docs/android.md). */
+    ok(gl4es_es_level("OpenGL ES 3.2 v1.r32p1") == 3, "ES 3.2 is told to gl4es as 3");
+    ok(gl4es_es_level("OpenGL ES 3.0 fake") == 3, "ES 3.0 is told to gl4es as 3");
+    ok(gl4es_es_level("OpenGL ES 2.0 v1.r7p0") == 2, "ES 2.0 is told to gl4es as 2");
+    ok(gl4es_es_level("OpenGL ES-CM 1.1") == 2, "ES 1.1 is never passed on as 1");
+    ok(gl4es_es_level(0) == 2, "a driver that says nothing gets ES 2.0");
+
     printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

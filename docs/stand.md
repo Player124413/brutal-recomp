@@ -1,5 +1,27 @@
 # Stand (2026-12-10)
 
+## Shader-Fehler: gl4es wurde die falsche GLES gesagt, 2026-12-10 (Telefon)
+
+Das Journal vom Telefon zeigt `ERROR: 0:120: '[' : array index out of range '1'` und
+`N compilation errors. No code generated.` — die Meldung ist vom Adreno-Treiber, der Zeilen im
+übersetzten Shader nennt. Ursache gefunden, in gl4es' Quellen nachgelesen:
+
+- Der Kontext ist ES 3.00 (`EGL_CONTEXT_CLIENT_VERSION 3` in `gl/real.c`), gl4es ist aber mit
+  `DEFAULT_ES=2` gebaut (`CMakeLists.txt`). Auf ES 3 ist `GL_EXT_draw_buffers` **Kern** und steht
+  nicht in `GL_EXTENSIONS`; gl4es zählt es nur über seinen `esversion>2`-Zweig und lässt
+  `hardext.maxdrawbuffers` sonst auf 1.
+- `shaderconv.c` hängt daran zwei Dinge: die Erlaubnis für `gl_FragData` und das Einfügen von
+  `#extension GL_EXT_draw_buffers : enable`. Mit 1 passiert keins von beidem, `gl_FragData[1]` geht
+  trotzdem an den Treiber, und Adreno bemisst das Array auf einen Puffer → genau diese Meldung.
+- Fix in unserer Klebeschicht (`gl4es_glue.c`, die vendorte Kopie bleibt unangetastet): vor
+  `initialize_gl4es()` wird `LIBGL_ES` aus `GL_VERSION` des aktuellen Kontexts gesetzt (3 für ES 3.x,
+  2 sonst), wenn nicht schon gesetzt (`gl_env.txt`/Launcher gewinnen). Im Journal:
+  `gl4es: LIBGL_ES=3 (the driver says '...')`.
+- Geprüft auf dem Entwicklungsrechner: `gl4es_es_level()` (Abbildung von `GL_VERSION`) in
+  `test/check_gl4es.sh`, gl4es-Bau und Klebeschicht unverändert grün. **Nicht** geprüft: das Verhalten
+  eines echten Adreno-Treibers — dafür braucht es das nächste Journal vom Telefon (mit dem neuen
+  Schalter „Подробный журнал шейдеров“, der die übersetzten Shader mitschreibt).
+
 ## Launcher: Journal kopieren, Import nachgeschärft, 2026-12-10 (Telefon)
 
 - Das Journal-Fenster hat jetzt **„Копировать“**: die letzten 400 Zeilen gehen in die Zwischenablage (mit

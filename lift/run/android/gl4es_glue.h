@@ -32,6 +32,12 @@ int android_gl4es_enabled(void);
  * and the first android_gl4es_address() after one is made current does the work. */
 int android_gl4es_init(void);
 
+/* Which GLES the glue tells gl4es the context is, from the driver's GL_VERSION ("3"
+ * for ES 3.x, "2" otherwise). Exposed for the host check: gl4es is built for Android
+ * with DEFAULT_ES 1, and being told "1" makes it report OpenGL 1.5 to the game and
+ * leave the draw buffers at one, which is what breaks gl_FragData[1]. */
+int gl4es_es_level(const char *version);
+
 /* The function the name means, or 0. Falls back to nothing: the caller asks the
  * driver next. */
 void *android_gl4es_address(const char *name);

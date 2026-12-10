@@ -54,6 +54,49 @@ int android_gl4es_enabled(void) {
     return enabled;
 }
 
+/* Which GLES the driver really is, told to gl4es before it starts.
+ *
+ * gl4es decides at initialisation what the hardware can do from LIBGL_ES (init.c), and
+ * our CMake target compiles it with DEFAULT_ES=2 while the context is ES 3.00
+ * (gl/real.c asks for EGL_CONTEXT_CLIENT_VERSION 3). On a driver whose context is ES 3
+ * that matters: GL_EXT_draw_buffers is *core* in ES 3.00 and is therefore not in the
+ * extension string, gl4es only counts it there or through its "ES 3 or newer" branch
+ * (hardext.c), so it keeps hardext.maxdrawbuffers at 1. The shader converter gates two
+ * things on that number (shaderconv.c): allowing gl_FragData and inserting
+ * "#extension GL_EXT_draw_buffers : enable". With one buffer it does neither, the shader
+ * still reaches the driver with "gl_FragData[1]" in it, and Adreno — which sizes
+ * gl_FragData to the number of draw buffers it was told about — answers
+ * "ERROR: 0:120: '[' : array index out of range '1'" and compiles nothing. That is the
+ * error in the phone log, at eight lines of one converted shader.
+ *
+ * LIBGL_ES from gl_env.txt or the launcher still wins: this only fills in what was not
+ * said, from the context that is current.
+ */
+int gl4es_es_level(const char *version) {
+    /* "OpenGL ES 3.2 v1.r32p1" -> 3; anything older (or unknown) -> 2. There is no 1:
+       GLSL needs ES 2.0, and gl4es' ES 1.1 mode is a fixed-function dead end here. */
+    const char *es = version ? strstr(version, "ES") : 0;
+    if (es) {
+        es += 2;
+        while (*es == ' ' || *es == '-') es++;   /* "OpenGL ES-CM 1.1" */
+        if (*es == '3') return 3;
+    }
+    return 2;
+}
+
+static void choose_es_level(void) {
+    if (getenv("LIBGL_ES")) {
+        LOGI("gl4es: LIBGL_ES=%s (from the environment)", getenv("LIBGL_ES"));
+        return;
+    }
+    typedef const unsigned char *(*get_string_fn)(unsigned);
+    get_string_fn get_string = (get_string_fn)(void *)eglGetProcAddress("glGetString");
+    const char *version = get_string ? (const char *)get_string(0x1F02 /* GL_VERSION */) : 0;
+    int level = gl4es_es_level(version);
+    setenv("LIBGL_ES", level == 3 ? "3" : "2", 1);
+    LOGI("gl4es: LIBGL_ES=%d (the driver says '%s')", level, version ? version : "nothing");
+}
+
 int android_gl4es_init(void) {
     if (inited) return 1;
     if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
@@ -67,6 +110,7 @@ int android_gl4es_init(void) {
     }
     set_getprocaddress(get_proc);
     set_getmainfbsize(get_main_fb_size);
+    choose_es_level();
     initialize_gl4es();
     inited = 1;
     LOGI("gl4es initialised on the current ES context");
