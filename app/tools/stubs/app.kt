@@ -8,6 +8,9 @@ open class Activity : android.content.Context() {
     open fun onWindowFocusChanged(hasFocus: Boolean) {}
     fun setContentView(view: android.view.View) {}
     fun startActivity(intent: android.content.Intent) {}
+    fun startActivityForResult(intent: android.content.Intent, requestCode: Int) {}
+    open fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {}
+    fun runOnUiThread(action: Runnable) {}
     fun finish() {}
     fun finishAndRemoveTask() {}
     val isFinishing: Boolean get() = false
@@ -18,6 +21,11 @@ open class Activity : android.content.Context() {
     open fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = false
     open fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = false
     open fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean = false
+
+    companion object {
+        const val RESULT_OK = -1
+        const val RESULT_CANCELED = 0
+    }
 }
 
 class AlertDialog {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.method.ScrollingMovementMethod
 import android.util.TypedValue
@@ -35,6 +36,11 @@ class LauncherActivity : Activity() {
     private lateinit var help: TextView
     private lateinit var play: Button
     private lateinit var device: TextView
+    private lateinit var importButton: Button
+    private lateinit var importStatus: TextView
+
+    /** The running import, if there is one; null when the button means "import". */
+    private var importer: GameImport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,10 +68,13 @@ class LauncherActivity : Activity() {
         help.movementMethod = ScrollingMovementMethod()
         column.addView(help, spaced())
 
-        val recheck = Button(this)
-        recheck.text = getString(R.string.recheck)
-        recheck.setOnClickListener { refresh() }
-        column.addView(recheck, spaced())
+        importButton = Button(this)
+        importButton.text = getString(R.string.import_data)
+        importButton.setOnClickListener { onImportClicked() }
+        column.addView(importButton, spaced())
+
+        importStatus = text("", 14f, 0xFF9A9088.toInt())
+        column.addView(importStatus, spaced())
 
         play = Button(this)
         play.text = getString(R.string.play)
@@ -163,6 +172,83 @@ class LauncherActivity : Activity() {
         dialog.setView(view)
         dialog.setPositiveButton(android.R.string.ok, null)
         dialog.show()
+    }
+
+    // ------------------------------------------------------------ importing the game
+
+    /**
+     * The system's folder picker, then a plain copy into files/game (GameImport): the data
+     * is four gigabytes and belongs on an SD card or a stick, not in an APK, so the app
+     * takes it from wherever the phone can read it.
+     */
+    private fun onImportClicked() {
+        val running = importer
+        if (running != null) {
+            running.cancel()
+            importStatus.text = getString(R.string.import_stopping)
+            return
+        }
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_IMPORT)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK) return
+        val tree: Uri = data?.data ?: return
+        startImport(tree)
+    }
+
+    private fun startImport(tree: Uri) {
+        val job = GameImport(this, paths)
+        importer = job
+        importButton.text = getString(R.string.import_cancel)
+        importStatus.text = getString(R.string.import_looking)
+        Thread {
+            val result = job.run(tree) { p ->
+                runOnUiThread {
+                    if (importer === job) {
+                        importStatus.text = getString(R.string.import_running, p.files, mb(p.bytes), p.name)
+                    }
+                }
+            }
+            runOnUiThread {
+                if (importer !== job) return@runOnUiThread
+                importer = null
+                importButton.text = getString(R.string.import_data)
+                importStatus.text = describe(result)
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun describe(r: GameImport.Result): String {
+        val head = when (r.reason) {
+            GameImport.Reason.NOT_FOUND -> getString(R.string.import_no_game)
+            GameImport.Reason.NO_SPACE -> getString(R.string.import_no_space, mb(r.needBytes), mb(r.freeBytes))
+            GameImport.Reason.DONE ->
+                if (r.cancelled) getString(R.string.import_stopped, r.copied, mb(r.bytes))
+                else getString(R.string.import_done, r.copied, mb(r.bytes))
+        }
+        val parts = ArrayList<String>()
+        parts.add(head)
+        if (r.skipped > 0) parts.add(getString(R.string.import_skipped, r.skipped))
+        if (r.failed > 0) parts.add(getString(R.string.import_failed, r.failed, r.error ?: "?"))
+        if (r.where.isNotEmpty() && r.reason != GameImport.Reason.NOT_FOUND) {
+            parts.add(getString(R.string.import_from, r.where))
+        }
+        return parts.joinToString("  ·  ")
+    }
+
+    /** Bytes as something a person reads: MB below a gigabyte, GB above. */
+    private fun mb(bytes: Long): String {
+        if (bytes >= 1_000_000_000L) return String.format("%.2f GB", bytes / 1e9)
+        return String.format("%d MB", bytes / (1024 * 1024))
+    }
+
+    override fun onDestroy() {
+        importer?.cancel()
+        importer = null
+        super.onDestroy()
     }
 
     // ------------------------------------------------------------ the widgets
@@ -320,4 +406,8 @@ class LauncherActivity : Activity() {
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+
+    private companion object {
+        const val REQUEST_IMPORT = 41
+    }
 }

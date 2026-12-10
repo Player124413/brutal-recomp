@@ -52,6 +52,16 @@ sie und baut das erzeugte C mit `-DREQUIRE_GAME=ON` ein. Per Push passiert das n
 ausprobieren will, schreibt `fixture` hinein: dann wird aus drei Instruktionen ein winziges i386-ELF gebaut
 und durch dieselbe Kette geschickt — Heber, `REQUIRE_GAME=ON`, NDK-Übersetzung von erzeugtem C.
 
+Die Spieldaten muss man nicht mehr von Hand hinkopieren: der Launcher hat einen Knopf „Импортировать
+данные игры“ / „Import game data“ (`GameImport.kt`). Er öffnet die Ordnerauswahl des Systems, sucht darin
+(bis drei Ebenen tief) den Spielordner — `Buddha.bin.x86` oder mindestens zwei von `OGL`, `Data`, `Linux` —,
+prüft den freien Platz, und kopiert rekursiv nach `files/game`. Vorhandene Dateien gleicher Größe werden
+übersprungen, geschrieben wird als `.part` und dann umbenannt, der Knopf wird zur Abbruch-Taste, darunter
+läuft der Stand mit. „Проверить снова“ / „Check again“ ist weg — der Launcher prüft beim Zurückkommen und
+nach jedem Import selbst. Geprüft auf dem Entwicklungsrechner: `check_kotlin.sh` übersetzt die App samt
+`GameImport` gegen die Nachbildungen (dafür sind `Uri`, `ContentResolver`, `Cursor` und `DocumentsContract`
+in `app/tools/stubs` dazugekommen); das echte SDK sieht die Datei erst im APK-Job.
+
 Mit dem echten Spiel im Lauf kam der NDK zum ersten Mal an den erzeugten Code — und der ist GCC-Code:
 `__builtin_shuffle` (die SSE-Shuffles `pshufd`, `shufps`, `unpck*`) kennt clang nicht, und der NDK ist clang.
 `code_0008.c:3058` war die erste Stelle. Behoben in `lift/runtime/cpu.h`: dort steht für clang dieselbe

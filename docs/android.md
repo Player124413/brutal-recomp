@@ -116,10 +116,30 @@ zum Starten braucht (`Buddha.bin.x86`, `OGL`, `Data`, `Linux`), und zeigt den Pf
 
     Android/data/dev.brutal.recomp/files/game/
 
-Dorthin kopiert man den Inhalt des GOG-Ordners (USB-MTP oder ein Dateimanager). Nichts wird entpackt oder
-umgewandelt; vier Gigabyte Videos und Musik bleiben, wo sie sind. Der zweite Speicherort, den man von Apps
-kennt (`/sdcard/Android/data/...`), braucht ab Android 11 keinen Zugriff auf den ganzen Speicher — deshalb
-liegt das Spiel dort und nicht in `/sdcard/game`.
+Dorthin kommt der Inhalt des GOG-Ordners, und dafür gibt es im Launcher einen Knopf: **„Импортировать данные
+игры“ / „Import game data“**. Er öffnet die Ordnerauswahl des Systems (Storage Access Framework) — damit
+erreicht man eine SD-Karte, einen USB-Stick, „Downloads“, alles, was das Telefon lesen kann, ohne
+Speicherberechtigung — und kopiert den gewählten Ordner rekursiv nach `files/game`, die Struktur bleibt.
+
+Dabei gilt:
+
+- Gesucht wird die Spielordner bis zu drei Ebenen unter dem gewählten Ordner (erkannt an `Buddha.bin.x86`,
+  oder an mindestens zwei von `OGL`, `Data`, `Linux`) — wer versehentlich den Überordner oder die Wurzel des
+  Sticks wählt, landet trotzdem richtig; findet sich nichts, sagt der Launcher das, statt zu kopieren.
+- Vor dem Kopieren wird die Größe aufsummiert und mit dem freien Platz verglichen; reicht er nicht, wird
+  gar nicht erst angefangen (`нужно X, свободно Y`).
+- Eine Datei, die schon mit derselben Größe da ist, wird übersprungen — ein abgebrochener Import lässt sich
+  also billig wiederholen. Geschrieben wird als `NAME.part` und erst danach umbenannt, damit eine halbe
+  Kopie nie wie eine ganze aussieht (dieselbe Methode wie beim Download im Workflow).
+- Der Knopf wird während des Kopierens zur Abbruch-Taste, darunter läuft der Stand mit (Dateien, Größe, die
+  aktuelle Datei); danach steht dort, was kopiert, übersprungen und was nicht gegangen ist.
+- „Проверить снова“ / „Check again“ gibt es nicht mehr: der Launcher prüft beim Zurückkommen und nach jedem
+  Import selbst.
+
+Nichts wird entpackt oder umgewandelt; vier Gigabyte Videos und Musik bleiben, wo sie sind. Der zweite
+Speicherort, den man von Apps kennt (`/sdcard/Android/data/...`), braucht ab Android 11 keinen Zugriff auf
+den ganzen Speicher — deshalb liegt das Spiel dort und nicht in `/sdcard/game`. Kopieren über USB-MTP oder
+einen Dateimanager geht weiterhin, der Knopf ist die bequemere Variante.
 
 ## Grafik: Desktop-OpenGL auf OpenGL ES 3.0 — mit gl4es
 

@@ -57,8 +57,12 @@ generated C into the APK — the data files still go to the phone by hand, as be
 the same with a three-instruction stand-in, which is how the path itself is tested without the game. Push
 runs never download anything: they build the runtime only.
 
-The game data is copied into `Android/data/dev.brutal.recomp/files/game/` on the phone; the launcher says
-where and checks that it is there. `docs/android.md` has the details.
+The game data goes into `Android/data/dev.brutal.recomp/files/game/` on the phone, and the launcher has a
+button for it — "Import game data" opens the system folder picker (SD card, USB stick, Downloads: anything
+the Storage Access Framework can read, no storage permission needed) and copies the picked folder there,
+skipping files that are already whole and refusing to start when the space is not there. The launcher says
+where the files belong and checks that they are all there; USB and a file manager keep working.
+`docs/android.md` has the details.
 
 ## Layout
 

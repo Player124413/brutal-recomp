@@ -14,8 +14,16 @@ interface SharedPreferences {
 }
 
 class Intent {
+    constructor()
+    constructor(action: String)
     constructor(context: Context, cls: Class<*>)
+    var data: android.net.Uri? = null
+    fun setData(uri: android.net.Uri): Intent = this
     fun getStringExtra(name: String): String? = null
     fun hasExtra(name: String): Boolean = false
     fun getBooleanExtra(name: String, def: Boolean): Boolean = def
+
+    companion object {
+        const val ACTION_OPEN_DOCUMENT_TREE = "android.intent.action.OPEN_DOCUMENT_TREE"
+    }
 }

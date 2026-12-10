@@ -9,8 +9,21 @@
     <string name="settings">Settings</string>
     <string name="data_missing">Game data not found</string>
     <string name="data_ready">Game data found</string>
-    <string name="data_help">Copy the contents of the game folder (Buddha.bin.x86, OGL, Data, Linux, Win, lib) into\n%1$s\nover USB or with a file manager. The game data is not part of the APK.</string>
-    <string name="recheck">Check again</string>
+    <string name="data_help">Copy the contents of the game folder (Buddha.bin.x86, OGL, Data, Linux, Win, lib) into
+%1$s
+The "Import game data" button does it for you: pick the folder that has Buddha.bin.x86 in it. USB and a file manager work too. The game data is not part of the APK.</string>
+    <string name="import_data">Import game data</string>
+    <string name="import_cancel">Cancel the copy</string>
+    <string name="import_looking">Looking for the game in that folder…</string>
+    <string name="import_running">Copying: %1$d files, %2$s — %3$s</string>
+    <string name="import_done">Copied %1$d files (%2$s)</string>
+    <string name="import_stopped">Copy cancelled: %1$d files got through (%2$s)</string>
+    <string name="import_stopping">Stopping the copy…</string>
+    <string name="import_skipped">already there: %1$d</string>
+    <string name="import_failed">not copied: %1$d (%2$s)</string>
+    <string name="import_no_game">No game in that folder: it needs Buddha.bin.x86 (and OGL, Data, Linux) in it, or one or two levels down</string>
+    <string name="import_no_space">Not enough room: %1$s needed, %2$s free</string>
+    <string name="import_from">from: %1$s</string>
     <string name="device_unknown">Device unknown</string>
     <string name="loading">Loading the game…</string>
     <string name="paused">Game paused</string>

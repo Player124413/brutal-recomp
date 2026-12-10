@@ -9,8 +9,21 @@
     <string name="settings">Настройки</string>
     <string name="data_missing">Данные игры не найдены</string>
     <string name="data_ready">Данные игры на месте</string>
-    <string name="data_help">Скопируйте содержимое папки игры (Buddha.bin.x86, OGL, Data, Linux, Win, lib) в\n%1$s\nЭто можно сделать по USB или файловым менеджером. Данные игры в APK не входят.</string>
-    <string name="recheck">Проверить снова</string>
+    <string name="data_help">Скопируйте содержимое папки игры (Buddha.bin.x86, OGL, Data, Linux, Win, lib) в
+%1$s
+Кнопка «Импортировать данные игры» сделает это сама: выберите в системном окне папку, в которой лежит Buddha.bin.x86. Можно и по USB, файловым менеджером. Данные игры в APK не входят.</string>
+    <string name="import_data">Импортировать данные игры</string>
+    <string name="import_cancel">Отменить копирование</string>
+    <string name="import_looking">Ищу игру в выбранной папке…</string>
+    <string name="import_running">Копирую: %1$d файлов, %2$s — %3$s</string>
+    <string name="import_done">Скопировано %1$d файлов (%2$s)</string>
+    <string name="import_stopped">Копирование отменено: успело %1$d файлов (%2$s)</string>
+    <string name="import_stopping">Останавливаю копирование…</string>
+    <string name="import_skipped">уже было: %1$d</string>
+    <string name="import_failed">не скопировано: %1$d (%2$s)</string>
+    <string name="import_no_game">В этой папке игры нет: нужна папка с Buddha.bin.x86 (и OGL, Data, Linux) — она или на один-два уровня ниже</string>
+    <string name="import_no_space">Не хватает места: нужно %1$s, свободно %2$s</string>
+    <string name="import_from">источник: %1$s</string>
     <string name="device_unknown">Устройство не определено</string>
     <string name="loading">Загрузка игры…</string>
     <string name="paused">Игра на паузе</string>
