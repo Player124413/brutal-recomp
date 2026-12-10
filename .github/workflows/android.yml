@@ -16,6 +16,8 @@ name: Android
 # run page, where it would be public). On a workflow_dispatch run the APK job downloads
 # that link, checks that it really is a 32 bit x86 ELF, lets the lifter translate it to
 # C, and builds that into the APK. Push runs never do: they build the runtime only.
+# "game_url: fixture" is the same path with a made-up three-instruction i386 ELF, which
+# is how the path itself gets tested by a run that has no game.
 #
 # Without a link the APK is the runtime and nothing to run — it installs, starts, asks
 # for the game, and that is the honest state of a build made from a public repository.
