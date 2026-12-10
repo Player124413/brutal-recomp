@@ -13,7 +13,10 @@ cd "$(dirname "$0")/../../../.." || exit 1
 CC=${CC:-gcc}
 GL4ES=third_party/gl4es
 out=build/android-check/gl4es
-inc="-I$GL4ES/include -I$GL4ES/src -I$GL4ES/src/gl -I$GL4ES/src/glx"
+# gl4es's own includes first, then the stand-in <android/log.h> it needs for
+# USE_ANDROID_LOG: a machine without an SDK has no android/ headers, and the stub is
+# what the phone's liblog takes the place of
+inc="-I$GL4ES/include -I$GL4ES/src -I$GL4ES/src/gl -I$GL4ES/src/glx -Ilift/run/android/test/stub"
 glue_inc="-I$GL4ES/include -Ilift/run/android/test/stub -Ibuild/android-check/include
           -Ilift/run/android/gl -Ilift/run/android"
 # the same definitions the CMake target uses

@@ -48,8 +48,11 @@ on:
         type: string
         default: ubuntu-latest
 
+# github.event.inputs, not inputs: the inputs context only exists for the events that
+# have inputs, and this workflow also runs on a push (where the job name would
+# otherwise show the expression unresolved).
 concurrency:
-  group: android-${{ github.ref }}-${{ inputs.variant || 'debug' }}
+  group: android-${{ github.ref }}-${{ github.event.inputs.variant || 'debug' }}
   cancel-in-progress: true
 
 permissions:
@@ -93,9 +96,9 @@ jobs:
         run: sh lift/run/android/build.sh check
 
   apk:
-    name: APK, ${{ inputs.variant || 'debug' }}
+    name: APK, ${{ github.event.inputs.variant || 'debug' }}
     needs: checks
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
     # the NDK build of the whole game is a lot of C; with the lifted game it is the
     # slow part, without it the SDK and the NDK downloads are
     timeout-minutes: 120
@@ -166,7 +169,7 @@ jobs:
 
       - name: APK
         env:
-          VARIANT: ${{ inputs.variant || 'debug' }}
+          VARIANT: ${{ github.event.inputs.variant || 'debug' }}
           EMPTY: ${{ steps.game.outputs.empty }}
         run: |
           case "$VARIANT" in
@@ -181,7 +184,7 @@ jobs:
 
       - name: What came out
         env:
-          VARIANT: ${{ inputs.variant || 'debug' }}
+          VARIANT: ${{ github.event.inputs.variant || 'debug' }}
         run: |
           apk="app/game/build/outputs/apk/$VARIANT/game-$VARIANT.apk"
           test -f "$apk" || { echo "::error::$apk was not made"; exit 1; }
@@ -216,8 +219,8 @@ jobs:
       - name: APK as an artifact
         uses: actions/upload-artifact@v7
         with:
-          name: brutal-recomp-${{ inputs.variant || 'debug' }}
-          path: app/game/build/outputs/apk/${{ inputs.variant || 'debug' }}/*.apk
+          name: brutal-recomp-${{ github.event.inputs.variant || 'debug' }}
+          path: app/game/build/outputs/apk/${{ github.event.inputs.variant || 'debug' }}/*.apk
           if-no-files-found: error
           retention-days: 30
 

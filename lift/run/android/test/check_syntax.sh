@@ -16,17 +16,31 @@ CC=${CC:-gcc}
 fetch() { # path-in-repo url
     [ -s "$inc/$1" ] && return 0
     mkdir -p "$(dirname "$inc/$1")"
-    curl -sf -m 60 -H "Accept: application/vnd.github.raw" "$2" -o "$inc/$1"
+    if ! curl -sf -m 60 -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/$2" -o "$inc/$1"; then
+        echo "could not fetch $1" >&2
+        return 1
+    fi
 }
-if [ ! -s "$inc/GLES3/gl3.h" ]; then
+# Every Khronos header the sources include, one line each: the NDK has them, a
+# development machine usually does not. Fetched one by one and only when missing, so
+# a first run that was interrupted picks up where it stopped — and so that a file
+# that was never on this list (EGL/eglext.h, which real.c includes for eglGetProcAddress
+# and which an older version of this script did not fetch) is noticed here instead of
+# passing quietly on the machine that happens to have it.
+gl=KhronosGroup/OpenGL-Registry/contents/api
+egl=KhronosGroup/EGL-Registry/contents/api
+missing=0
+for path in GLES3/gl3.h GLES3/gl3platform.h EGL/egl.h EGL/eglext.h EGL/eglplatform.h; do
+    [ -s "$inc/$path" ] || missing=1
+done
+if [ "$missing" = 1 ]; then
     echo "fetching the Khronos headers into $inc"
-    fetch GLES3/gl3.h "https://api.github.com/repos/KhronosGroup/OpenGL-Registry/contents/api/GLES3/gl3.h"
-    fetch GLES3/gl3platform.h "https://api.github.com/repos/KhronosGroup/OpenGL-Registry/contents/api/GLES3/gl3platform.h"
-    fetch EGL/egl.h "https://api.github.com/repos/KhronosGroup/EGL-Registry/contents/api/EGL/egl.h"
-    fetch EGL/eglplatform.h "https://api.github.com/repos/KhronosGroup/EGL-Registry/contents/api/EGL/eglplatform.h"
-    mkdir -p "$inc/KHR"
-    cp lift/run/android/include/KHR/khrplatform.h "$inc/KHR/" 2>/dev/null || true
 fi
+fetch GLES3/gl3.h "$gl/GLES3/gl3.h"
+fetch GLES3/gl3platform.h "$gl/GLES3/gl3platform.h"
+fetch EGL/egl.h "$egl/EGL/egl.h"
+fetch EGL/eglext.h "$egl/EGL/eglext.h"
+fetch EGL/eglplatform.h "$egl/EGL/eglplatform.h"
 mkdir -p "$inc/KHR"
 [ -s "$inc/KHR/khrplatform.h" ] || cp lift/run/android/include/KHR/khrplatform.h "$inc/KHR/"
 
